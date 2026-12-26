@@ -1,0 +1,135 @@
+{
+  "id": "0c7138887115505b",
+  "name": "Internship tracker: follow-ups",
+  "active": true,
+  "nodes": [
+    {
+      "id": "db6696f8-b282-5352-9e45-b834ac1ece8b",
+      "name": "Weekdays at 9:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 9 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4863b8d8-c468-590d-a36e-95751c391e0b",
+      "name": "Send what's due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.INTERN_AGENT_URL }}/api/followups/run",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ dry_run: false }) }}",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "47b791a1-a975-5640-a716-12b6c9e9a29b",
+      "name": "Say what happened",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "\nconst run = $input.first().json;\nconst page = $env.INTERN_AGENT_URL;\nif (run.detail) {\n  const message = `${run.detail}\\n\\nNothing was sent. ` +\n    '👉 If this repeats tomorrow, ask Claude to look.';\n  return [{ json: { title: \"⚠️ Follow-ups didn't run\", message, priority: 4,\n                    tags: ['warning'], click: `${page}/#/jobs` } }];\n}\nconst sent = run.sent || [];\nconst parts = [];\nif (sent.length && !run.dry_run) {\n  parts.push(`Sent ${sent.length} follow-up${sent.length === 1 ? '' : 's'}:\\n` +\n    sent.map((s) => `• ${s.contact || 'the team'} at ${s.company} (${s.number} of 2)`).join('\\n'));\n}\nif ((run.replied || []).length) {\n  parts.push(`Wrote back, so no follow-up:\\n${run.replied.map((n) => `• ${n}`).join('\\n')}`);\n}\nif ((run.bounced || []).length) {\n  parts.push(`Bounced, so stopped:\\n${run.bounced.map((n) => `• ${n}`).join('\\n')}`);\n}\nif ((run.wrong_address || []).length) {\n  parts.push('Sent to another company\\'s address, so stopped (email them properly from the ' +\n    `tracker):\\n${run.wrong_address.map((n) => `• ${n}`).join('\\n')}`);\n}\nif ((run.unanswered || []).length) {\n  parts.push(`⏰ They wrote back and you haven't answered:\\n` +\n    run.unanswered.map((n) => `• ${n}`).join('\\n'));\n}\nif (run.held) parts.push(`${run.held} more are due and go out tomorrow (daily limit).`);\nif (run.error) parts.push(`⚠️ Stopped early: ${run.error}`);\nif (!parts.length) return [];  // a quiet day: nobody due, nobody new replied\nconst title = sent.length && !run.dry_run\n  ? `📨 ${sent.length} follow-up${sent.length === 1 ? '' : 's'} sent`\n  : '📨 Follow-ups: nothing sent today';\nconst message = parts.join('\\n\\n') + `\\n\\n${run.waiting || 0} still inside their 5 days.`;\nconst urgent = run.error || (run.unanswered || []).length;\nreturn [{ json: { title, message, priority: urgent ? 4 : 3, tags: ['email'],\n                  click: `${page}/#/jobs` } }];\n"
+      }
+    },
+    {
+      "id": "bce3cd85-3b76-57e6-8cd3-6306ebd21e08",
+      "name": "Send to phone",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NTFY_SERVER }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ...$json, topic: $env.NTFY_TOPIC }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekdays at 9:30": {
+      "main": [
+        [
+          {
+            "node": "Send what's due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send what's due": {
+      "main": [
+        [
+          {
+            "node": "Say what happened",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Say what happened": {
+      "main": [
+        [
+          {
+            "node": "Send to phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "notes": "On weekday mornings, asks the tracker to follow up on emails with no reply after 5 days (twice at most, never after a reply or a bounce), then pushes who got one and who wrote back. Has no Run-it-now trigger on purpose: it sends real email."
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Toronto",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "tags": []
+}

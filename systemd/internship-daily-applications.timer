@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply to every eligible internship daily at 2 AM Toronto
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 America/Toronto
+AccuracySec=1min
+Persistent=true
+Unit=internship-daily-applications.service
+
+[Install]
+WantedBy=timers.target

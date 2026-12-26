@@ -1,0 +1,7 @@
+[Unit]
+OnFailure=internship-failure@%n.service
+Description=Record replies and bounces in both Gmail inboxes; push new outreach replies
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/projects/intern-agent/scripts/run-inbox-check.sh

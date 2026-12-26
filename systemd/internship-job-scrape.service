@@ -1,0 +1,8 @@
+[Unit]
+OnFailure=internship-failure@%n.service
+Description=Scrape all matching internship postings before applications
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+ExecStart=/bin/bash %h/projects/intern-agent/scripts/run-daily-job-scrape.sh

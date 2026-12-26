@@ -3,22 +3,54 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "intern-agent"
+name = "internship-agent"
 version = "0.1.0"
-description = "Local job and opportunity discovery with reviewed message drafts"
+description = "Local-first agent for tracking Winter 2027 software-engineering internships."
 readme = "README.md"
-requires-python = ">=3.12"
-dependencies = ["openai>=2,<3", "pydantic>=2.11,<3", "pypdf>=5,<7"]
-
-[project.optional-dependencies]
-dev = ["pytest>=8,<9"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.116,<1",
+  "mcp>=1.12,<2",
+  "openai>=2,<3",
+  "pydantic>=2.11,<3",
+  "pydantic-settings>=2.10,<3",
+  "pypdf>=5,<7",
+  "playwright>=1.55,<2",
+  "rich>=14,<15",
+  "typer>=0.16,<1",
+  "uvicorn>=0.35,<1",
+  "psycopg[binary]>=3.2,<4",
+]
 
 [project.scripts]
-intern-agent = "opportunity_lite.cli:main"
+internship-agent = "internship_agent.cli:app"
+
+[dependency-groups]
+dev = [
+  "httpx>=0.28,<1",
+  "mypy>=1.17,<2",
+  "pytest>=8.4,<9",
+  "pytest-asyncio>=1.1,<2",
+  "ruff>=0.12,<1",
+]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/opportunity_lite"]
+packages = ["src/internship_agent"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+addopts = "-q"
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]

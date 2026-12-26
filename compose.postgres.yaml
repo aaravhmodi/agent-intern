@@ -1,0 +1,14 @@
+# Optional Postgres. Set POSTGRES_PASSWORD and
+# DATABASE_URL=postgresql://intern:<that password>@postgres:5432/intern in .env, then:
+#   docker compose -f compose.yaml -f compose.postgres.yaml up -d
+services:
+  dashboard:
+    depends_on: [postgres]
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: intern
+      POSTGRES_DB: intern
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: ["./data/postgres:/var/lib/postgresql/data"]

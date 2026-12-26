@@ -1,0 +1,25 @@
+# Copy to profile.toml (git-ignored). Every email the agent writes uses these, so check them.
+name = "Alex Doe"
+first_name = "Alex"
+school = "University of Example"
+school_short = "Example"
+program = "third-year Computer Science"
+city = "Toronto, Canada"
+portfolio = "alexdoe.example"
+citizenship = "Canadian citizen"
+work_authorization = "The candidate needs no visa in Canada; US roles need sponsorship."
+
+# How you want to be pitched: your main story, then supporting proof. Only true things.
+outreach_focus = """
+CORE STORY (always lead with this):
+At <where>, I built <what> for <who>, which <measurable result>.
+
+SUPPORTING PROOF (pick at most one that matches the company):
+- <area>: <fact>.
+"""
+
+# The body of the fixed cold email, between "Hi <name>," and the call request.
+pitch = """
+I'm a third-year Computer Science student at the University of Example. A few results:
+
+- <company>: <what you built and the result>."""

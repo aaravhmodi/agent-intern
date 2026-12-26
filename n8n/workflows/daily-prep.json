@@ -1,0 +1,68 @@
+{
+  "id": "7c4d8e74077c5df9",
+  "name": "Internship tracker: daily applications",
+  "active": true,
+  "nodes": [
+    {
+      "id": "9183f142-7160-5872-a706-8fdae5f06fb5",
+      "name": "Every morning at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c84fe1a0-61df-52d9-97cb-df6d751167f6",
+      "name": "Find jobs, prepare materials, and submit eligible applications",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.INTERN_AGENT_URL }}/api/daily/run",
+        "options": {
+          "timeout": 900000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every morning at 8": {
+      "main": [
+        [
+          {
+            "node": "Find jobs, prepare materials, and submit eligible applications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "notes": "Every morning at 8 AM America/Toronto, finds postings, prepares tailored answers and cover letters, and submits complete non-Workday Greenhouse, Ashby, and Lever applications through the saved browser profile. CAPTCHA, unsupported, and incomplete forms are reported as blocked for manual completion. Pushes counts to ntfy."
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Toronto",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "tags": []
+}

@@ -1,0 +1,8 @@
+[Unit]
+OnFailure=internship-failure@%n.service
+Description=Find more founders, recruiters and engineers to email
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+ExecStart=/bin/bash %h/projects/intern-agent/scripts/run-lead-search.sh

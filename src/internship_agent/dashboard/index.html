@@ -1,0 +1,1306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winter 2027 Search</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0d1119">
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<header id="topbar">
+  <button class="bar-btn" id="menu-toggle" aria-label="Collapse the menu" aria-expanded="true" aria-controls="nav">☰</button>
+  <a class="bar-brand" href="#/home"><span class="brand-mark">W.</span><span class="bar-title">Winter 2027</span></a>
+  <div class="crumbs" id="crumbs" role="navigation" aria-label="You are here"></div>
+  <span class="spacer"></span>
+  <button class="bar-btn wide" id="detail-toggle" aria-label="Collapse the details panel" aria-expanded="true" aria-controls="aside">Details</button>
+</header>
+<div class="app">
+  <nav id="nav" aria-label="Workspace views"></nav>
+  <div class="list">
+    <div class="list-head">
+      <div class="header-top"><span class="eyebrow">The search / Winter 2027</span><span class="header-actions"><span class="edition eyebrow">Opportunity desk</span><button class="btn" id="refresh" title="Reload leads, events, calendar and pipeline">↻ Refresh</button></span></div>
+      <div class="view-heading"><h1 id="view-title">Startups</h1><span class="count" id="view-count"></span></div>
+      <p class="view-description" id="view-description">A focused view of your opportunities.</p>
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <select class="search" id="region" aria-label="Region">
+            <option value="">All regions</option><option value="canada">Canada</option>
+            <option value="usa">USA</option><option value="europe">Europe</option>
+          </select>
+          <select class="search" id="due" aria-label="Deadline">
+            <option value="">Any deadline</option><option value="7">Due in 7 days</option>
+            <option value="30">Due in 30 days</option><option value="any">Has a deadline</option>
+          </select>
+          <select class="search" id="posted" aria-label="Posted">
+            <option value="">Posted any time</option><option value="1">Posted in 24 hours</option>
+            <option value="3">Posted in 3 days</option><option value="7">Posted this week</option>
+            <option value="30">Posted this month</option>
+          </select>
+          <select class="search" id="where" aria-label="Location">
+            <option value="">All locations</option><option value="online">Online</option>
+            <option value="canada">Canada</option><option value="usa">USA</option>
+            <option value="europe">Europe</option><option value="elsewhere">Rest of world</option>
+          </select>
+          <input class="search" id="q" type="search" placeholder="Search opportunities" aria-label="Search opportunities">
+        </div>
+        <button class="btn primary" id="find"></button>
+      </div>
+    </div>
+    <div class="table-head" id="table-head"><span>Fit</span><span>Opportunity</span><span>Contact</span><span>Status</span></div>
+    <div class="rows" id="rows"></div>
+  </div>
+  <aside id="aside">
+    <div id="detail"><div class="placeholder"><span class="placeholder-index">01 / Detail</span><span class="placeholder-rule"></span><h2>Select an opportunity.</h2><p>Review its fit, contacts, application and outreach in one place.</p></div></div>
+    <div class="chat">
+      <div class="chat-head"><b>Notes</b><span id="chat-ctx">General</span></div>
+      <div class="chat-log" id="chat-log"><div class="msg ai">Tell me why you're skipping something, what you liked, or what to avoid ("this one needs French"). I'll save it and learn from it.</div></div>
+      <div class="chat-row">
+        <textarea id="chat-in" placeholder="Add a note..." maxlength="2000"></textarea>
+        <button class="btn primary" id="chat-send">Save</button>
+      </div>
+    </div>
+  </aside>
+</div>
+<div id="toast"></div>
+<div id="tabs" role="navigation" aria-label="Main pages"></div>
+<button class="btn primary ask-open" id="ask-open" aria-label="Ask about you, your GitHub and your search">Ask ✦</button>
+<div class="ask" id="ask" role="dialog" aria-label="Ask">
+  <div class="ask-head"><b>Ask</b><span id="ask-ctx"></span><button class="btn" id="ask-clear">Clear</button><button class="btn" id="ask-close" aria-label="Close">×</button></div>
+  <div class="ask-log" id="ask-log" aria-live="polite"></div>
+  <div class="ask-row"><textarea id="ask-in" placeholder="What could I give a talk on for this conference?" maxlength="4000" aria-label="Your question"></textarea><button class="btn primary" id="ask-send">Send</button></div>
+</div>
+<script>
+const DONE = new Set(["applied", "contacted", "skipped"]);
+const VIEWS = {
+  home:     { title: "Home", group: "Start", label: "Home", home: true, test: () => false },
+  today:    { title: "Today", group: "Now", label: "Today", today: true, test: () => false },
+  calendar: { title: "Calendar", group: "Plan", label: "Calendar", cal: true, test: () => false },
+  jobs:     { title: "Job pipeline", group: "Track", label: "Job pipeline", pipe: true, test: () => false, find: "inbox" },
+  all:      { title: "All applications", group: "All applications", label: "Big companies + startups", test: l => l.kind === "posting" && !!l.posting_url && !DONE.has(l.status), find: "postings" },
+  startups: { title: "Startups", group: "Startups", label: "All startups", test: l => isStartup(l) && !DONE.has(l.status), find: "startups" },
+  early:    { title: "Early-stage startups", group: "Startups", label: "Early stage", test: l => l.segment === "early" && !DONE.has(l.status), find: "early" },
+  mid:      { title: "Mid-stage startups", group: "Startups", label: "Mid stage", test: l => l.segment === "mid" && !DONE.has(l.status), find: "mid" },
+  big:      { title: "Big companies", group: "Big companies", label: "Open postings", test: l => !isStartup(l) && !DONE.has(l.status), find: "postings" },
+  applied:  { title: "Applied", group: "Pipeline", label: "Applied", test: l => l.status === "applied" },
+  contacted:{ title: "Contacted", group: "Pipeline", label: "Contacted", test: l => l.status === "contacted" },
+  leads:    { title: "All leads", group: "Pipeline", label: "All leads", everyLead: true, test: () => true },
+  skipped:  { title: "Skipped", group: "Pipeline", label: "Skipped", test: l => l.status === "skipped" },
+  rules:    { title: "What I've learned", group: "Learned", label: "Your rules", test: () => false, find: "rescore" },
+  hackathons: { title: "Hackathons", group: "Find", label: "Hackathons", opp: true, test: o => o.kind === "hackathon" && o.status !== "skipped", find: "feeds" },
+  conferences:{ title: "Tech conferences", group: "Find", label: "Tech conferences", opp: true, test: o => o.kind === "conference" && o.status !== "skipped", find: "feeds" },
+  research:   { title: "Research venues", group: "Find", label: "Research venues", opp: true, test: o => o.kind === "research" && o.status !== "skipped", find: "feeds" },
+  networking: { title: "Networking events", group: "Find", label: "Networking", opp: true, test: o => o.kind === "networking" && o.status !== "skipped", find: "events" },
+  trips:      { title: "Travel paid", group: "Find", label: "Travel paid ✈", opp: true, test: o => TRAVEL.has(o.assessment?.travel) && o.status !== "skipped", find: "check" },
+  picked:     { title: "Picked for you", group: "Mine", label: "Picked for you ★", opp: true, test: o => !!o.picked && o.status !== "skipped" },
+  plans:      { title: "My plans", group: "Mine", label: "Interested & registered", opp: true, test: o => PLANNED.has(o.status) },
+  passed:     { title: "Skipped opportunities", group: "Mine", label: "Skipped", opp: true, test: o => o.status === "skipped" },
+};
+const PLANNED = new Set(["interested", "registered", "submitted"]);
+const TRAVEL = new Set(["covered", "partial"]);
+const FIND_LABEL = { startups: "Search for startups", early: "Search early-stage", mid: "Search mid-stage", postings: "Find more postings", rescore: "Re-check to-do leads", feeds: "Refresh feeds", events: "Search for events", check: "Check 5 more events", inbox: "Check inboxes now" };
+let state = { leads: [], opps: [], cal: [], pipe: { cards: [], inboxes: [] }, calMonth: new Date().toISOString().slice(0, 7), calAll: false, calKinds: new Set(), view: "startups", q: "", selected: null, sender: null, armed: null, prefs: [], region: "", due: "", posted: "", where: "" };
+
+function dueOk(l) {
+  if (!state.due) return true;
+  if (!l.deadline) return false;
+  const days = (Date.parse(l.deadline) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5;
+  return state.due === "any" || (days >= 0 && days <= +state.due);
+}
+// posted_on is the source's date, or the day the agent found the posting.
+function postedOk(l) {
+  if (!state.posted) return true;
+  if (!l.posted_on) return false;
+  return (Date.parse(today()) - Date.parse(l.posted_on)) / 864e5 <= +state.posted;
+}
+// regions comes from the server, read from the checked venue or the listed location.
+function whereOk(o) {
+  const online = o.online || ["online", "hybrid"].includes(o.assessment?.format);
+  if (!state.where) return true;
+  if (state.where === "online") return online;
+  if (state.where === "elsewhere") return !online && !o.regions.length;
+  return o.regions.includes(state.where);
+}
+function isStartup(l) { return l.segment === "early" || l.segment === "mid"; }
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const when = iso => new Date(iso).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+const appLine = a => a.submitted_at ? `Applied ${when(a.submitted_at)}` : `Application: ${a.submission_status}`;
+const $ = id => document.getElementById(id);
+// navigator.clipboard only exists on https or localhost; the server dashboard is plain http.
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  const t = document.createElement("textarea");
+  t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+  document.body.appendChild(t); t.select();
+  const ok = document.execCommand("copy"); t.remove();
+  if (!ok) throw new Error("copy failed");
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 4000); }
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) } : {});
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+  return res.json();
+}
+async function load() {
+  const [data, opps, cal, pipe] = await Promise.all([api("/api/leads"), api("/api/opportunities").catch(() => ({ opportunities: [] })), api("/api/calendar").catch(() => ({ items: [] })), api("/api/pipeline").catch(() => ({ cards: [], inboxes: [] }))]);
+  state.leads = data.leads; state.sender = data.sender; state.prefs = data.preferences; state.opps = opps.opportunities; state.cal = cal.items; state.pipe = pipe;
+  renderNav(); renderRows(); renderDetail(); renderTabs();
+}
+// Every view is a page with its own address: #/jobs, and #/picked/<key> for one item in it.
+// Pushes link here, so they open exactly what they're about.
+const enc = encodeURIComponent;
+// Gmail finds a message by its Message-ID; authuser opens the inbox it arrived at. Emails
+// stored without one (their id is "sender|subject|date") get no link.
+function gmailLink(e) {
+  const id = (e.message_id || "").replace(/^<|>$/g, "");
+  if (!id || id.includes("|")) return "";
+  return ` · <a href="https://mail.google.com/mail/?authuser=${enc(e.inbox)}#search/rfc822msgid:${enc(id)}" target="_blank" rel="noopener">Open in Gmail</a>`;
+}
+function parseRoute() {
+  const m = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/);
+  let key = null;
+  try { key = m && m[2] ? decodeURIComponent(m[2]) : null; } catch { key = null; }
+  return { view: m && VIEWS[m[1]] ? m[1] : "home", key };
+}
+function go(view, key) { location.hash = "/" + view + (key ? "/" + enc(key) : ""); }
+function applyRoute() {
+  const r = parseRoute();
+  state.view = r.view; state.selected = r.key; state.armed = null;
+  document.body.classList.remove("menu-open");
+  renderNav(); renderRows(); renderDetail(); renderTabs();
+  if (!r.key) window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", applyRoute);
+function money(n) { return n ? "$" + (n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + "M" : Math.round(n / 1e3) + "K") : ""; }
+function subtitle(l) {
+  if (l.kind === "posting") return [l.posting_title, l.posted_on && "posted " + new Date(l.posted_on + "T00:00").toLocaleDateString([], { month: "short", day: "numeric" })].filter(Boolean).join(" · ");
+  return [l.round.replace("-", " "), money(l.amount_usd), l.announced_on && "raised " + l.announced_on].filter(Boolean).join(" · ");
+}
+
+const sectionOf = v => v.home ? "" : v.cal || v.today ? "Both agents" : v.opp ? "Opportunity agent" : "Internship agent";
+function navCount(id, v) {
+  return id === "rules" ? state.prefs.length : v.today ? todayCount() : v.pipe ? state.pipe.cards.filter(c => !["waiting", "rejected", "bounced"].includes(c.column)).length : v.cal ? calShown().filter(i => i.day >= today()).length : (v.opp ? state.opps : state.leads).filter(v.test).length;
+}
+// Home on top, then the three sections, each of which folds away (and stays open if it holds the current page).
+function renderNav() {
+  const sections = [];
+  for (const [id, v] of Object.entries(VIEWS)) {
+    const name = sectionOf(v);
+    let sec = sections.find(s => s.name === name); if (!sec) sections.push(sec = { name, groups: [] });
+    let g = sec.groups.find(x => x.name === v.group); if (!g) sec.groups.push(g = { name: v.group, items: [] });
+    g.items.push([id, v]);
+  }
+  const item = ([id, v]) => `<button class="nav-item ${state.view === id ? "on" : ""}" data-view="${id}"><span>${v.label}</span>${v.home ? "" : `<span>${navCount(id, v)}</span>`}</button>`;
+  const html = sections.map(sec => {
+    const body = sec.groups.map(g => `<div class="group">${sec.name ? `<h3>${esc(g.name)}</h3>` : ""}${g.items.map(item).join("")}</div>`).join("");
+    if (!sec.name) return `<div class="nav-top">${body}</div>`;
+    const here = sec.groups.some(g => g.items.some(([id]) => id === state.view));
+    const shut = shell.sections.has(sec.name) && !here;
+    return `<div class="nav-sec ${shut ? "shut" : ""}"><button class="section-h" data-section="${esc(sec.name)}" aria-expanded="${!shut}"><span>${esc(sec.name)}</span><span class="chev" aria-hidden="true">${shut ? "▸" : "▾"}</span></button><div class="sec-body">${body}</div></div>`;
+  }).join("");
+  $("nav").innerHTML = `<div class="nav-sections">${html}</div><div class="sender">${state.sender ? `Sending as <b>${esc(state.sender)}</b>` : "Email sending is off. Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to .env."}</div>`;
+}
+// The site frame: a collapsible menu and details panel, and where you are. Choices persist.
+const shell = { nav: false, aside: false, sections: new Set() };
+try { const s = JSON.parse(localStorage.getItem("shell") || "{}"); shell.nav = !!s.nav; shell.aside = !!s.aside; shell.sections = new Set(s.sections || []); } catch {}
+function saveShell() { try { localStorage.setItem("shell", JSON.stringify({ nav: shell.nav, aside: shell.aside, sections: [...shell.sections] })); } catch {} }
+const phone = () => window.matchMedia("(max-width: 700px)").matches;
+function applyShell() {
+  const v = VIEWS[state.view], app = document.querySelector(".app");
+  app.classList.toggle("nav-collapsed", shell.nav);
+  app.classList.toggle("aside-collapsed", shell.aside || !!v.home);
+  document.querySelector(".list").classList.toggle("is-home", !!v.home);
+  $("menu-toggle").setAttribute("aria-expanded", String(phone() ? document.body.classList.contains("menu-open") : !shell.nav));
+  $("menu-toggle").setAttribute("aria-label", shell.nav ? "Open the menu" : "Collapse the menu");
+  $("detail-toggle").hidden = !!v.home;
+  $("detail-toggle").setAttribute("aria-expanded", String(!shell.aside));
+  $("detail-toggle").classList.toggle("on", !shell.aside);
+  const sec = sectionOf(v), name = v.label;
+  $("crumbs").innerHTML = [`<a href="#/home">Home</a>`, ...(v.home ? [] : [sec && `<span>${esc(sec)}</span>`, `<a href="#/${state.view}" aria-current="${!state.selected}">${esc(name)}</a>`])].filter(Boolean).join(`<i>/</i>`);
+}
+function visible() {
+  const v = VIEWS[state.view];
+  if (v.opp) return state.opps.filter(o => v.test(o) && whereOk(o) && (!state.q || `${o.title} ${o.location} ${o.topics.join(" ")} ${o.details}`.toLowerCase().includes(state.q)));
+  return state.leads.filter(l => v.test(l) && (!state.region || l.region === state.region) && dueOk(l) && postedOk(l) && (!state.q || `${l.company} ${l.posting_title} ${l.contact_name} ${l.what_they_build}`.toLowerCase().includes(state.q)));
+}
+function renderRules() {
+  $("view-count").textContent = state.prefs.length;
+  $("rows").innerHTML = state.prefs.length ? state.prefs.map(p => `
+    <div class="rule">
+      <div class="effect ${esc(p.effect)}">${esc(p.effect)}</div>
+      <div><div class="co" style="white-space:normal">${esc(p.rule)}</div><div class="sub">From your note: "${esc(p.source_note)}"</div></div>
+      <button class="btn" data-del-pref="${esc(p.id)}">Forget</button>
+    </div>`).join("") : `<div class="empty">No rules yet. Add notes about companies (why you skipped one, what you want more of) and I'll learn from them.</div>`;
+}
+function renderRows() {
+  const v = VIEWS[state.view];
+  applyShell();
+  $("view-title").textContent = v.title;
+  $("view-description").textContent = {
+    home: "Both agents at a glance.",
+    today: "What needs you now: replies and interviews, events that stopped at a check, and what closes this week.",
+    calendar: "Application and submission deadlines, event dates and follow-ups from both agents.",
+    jobs: "Everything you applied to or emailed, moved along by what comes back to your Gmail inboxes.",
+    all: "Every open job posting, big companies and startups together.",
+    startups: "Promising early and mid-stage teams, ready for a closer look.",
+    early: "Small teams where your work can have immediate reach.",
+    mid: "Growing companies with room to build and learn.",
+    big: "Open roles at established engineering teams.",
+    applied: "Applications already sent, kept in one clear record.",
+    contacted: "People and teams you have reached out to.",
+    skipped: "Opportunities set aside for now.",
+    rules: "Preferences learned from the notes you have saved.",
+    hackathons: "Build with others, compete, and meet new teams.",
+    conferences: "Calls for talks and conferences worth attending.",
+    research: "Student research and publication opportunities.",
+    networking: "Events where you can meet people in your field.",
+    trips: "Events that pay some or all of your way there, confirmed on their own pages.",
+    picked: "Sponsored hackathons, online or reachable, where your work gets judged: picked and applied to for you. Skip any you don't want.",
+    plans: "Events and submissions you plan to pursue.",
+    passed: "Events you have set aside.",
+    leads: "Every lead, where it was found, and what happened when you emailed it.",
+  }[state.view];
+  $("table-head").classList.toggle("hidden", state.view === "rules" || !!v.cal || !!v.pipe || !!v.today || !!v.everyLead);
+  $("table-head").children[0].textContent = v.opp ? "When" : "Fit";
+  $("table-head").children[1].textContent = v.opp ? "Event / venue" : "Opportunity";
+  $("table-head").children[2].textContent = v.opp ? "Where" : "Contact";
+  const find = $("find");
+  find.style.display = v.find ? "" : "none";
+  find.textContent = FIND_LABEL[v.find] || "";
+  $("region").style.display = $("posted").style.display = $("due").style.display = v.opp || v.cal || v.pipe || v.today || v.everyLead ? "none" : "";
+  $("q").style.display = v.today ? "none" : "";
+  $("where").style.display = v.opp ? "" : "none";
+  if (state.view === "rules") return renderRules();
+  if (v.cal) return renderCalendar();
+  if (v.today) return renderToday();
+  if (v.home) return renderHome();
+  if (v.pipe) return renderPipeline();
+  if (v.everyLead) return renderAllLeads();
+  const items = visible();
+  $("view-count").textContent = items.length;
+  if (v.opp) return renderOpps(items);
+  $("rows").innerHTML = items.length ? items.map(l => `
+    <div class="row ${state.selected === l.key ? "on" : ""} ${DONE.has(l.status) ? "done" : ""}" data-key="${esc(l.key)}">
+      <div class="fit ${l.fit ? l.fit.verdict : ""}">${l.fit ? l.fit.score : "–"}</div>
+      <div><div class="co">${esc(l.company)}</div><div class="sub">${esc(subtitle(l))}</div>
+        ${l.application?.submission_status && l.application.submission_status !== "pending" ? `<div class="sub">${esc(appLine(l.application))}</div>` : ""}</div>
+      <div class="who">${esc(l.contact_name || (l.email ? l.email : "No contact yet"))}</div>
+      <div class="status ${esc(l.status)}">${esc(l.sent_at ? "emailed" : l.status)}</div>
+    </div>`).join("") : `<div class="empty">Nothing here yet.</div>`;
+}
+
+// All leads: where each came from, and what happened when you emailed it.
+const SOURCE_HOSTS = [[/sec\.gov$/, "SEC Form D"], [/(^|\.)(x|twitter)\.com$/, "X"], [/linkedin\.com$/, "LinkedIn"],
+  [/greenhouse|lever\.co|ashbyhq|workday|smartrecruiters|workable|jobvite|icims/, "Job board"],
+  [/(githubusercontent|github)\.com$/, "GitHub internship lists"], [/northern\.dev$/, "Northern job board"],
+  [/ycombinator\.com$/, "Y Combinator"], [/careers|\.jobs$|^jobs\./, "Company careers page"]];
+function leadSource(l) {
+  let host = "";
+  try { host = new URL(l.source_url).hostname.replace(/^www\./, ""); } catch {}
+  const named = SOURCE_HOSTS.find(([re]) => re.test(host));
+  return named ? named[1] : host || "Unknown";
+}
+const OUTCOMES = { none: "Not contacted", waiting: "Emailed, waiting", bounced: "Bounced", replied: "Replied", interview: "Interview", rejected: "Said no", applied: "Applied" };
+function leadOutcome(l) {
+  const col = (state.pipe.cards.find(c => c.key === l.key) || {}).column;
+  if (col === "interview" || col === "offer" || col === "assessment") return "interview";
+  if (col === "rejected") return "rejected";
+  if (col === "reply" || l.replied_at) return "replied";
+  if (l.sent_at) return l.followups_stopped === "bounced" ? "bounced" : "waiting";
+  return l.status === "applied" ? "applied" : "none";
+}
+function renderAllLeads() {
+  const q = state.q, pick = state.outcome || "";
+  const rows = state.leads.map(l => ({ l, out: leadOutcome(l), src: leadSource(l) }))
+    .filter(r => !q || `${r.l.company} ${r.l.contact_name} ${r.l.sent_to || ""} ${r.src}`.toLowerCase().includes(q));
+  const count = k => rows.filter(r => r.out === k).length;
+  const shown = rows.filter(r => !pick || r.out === pick).sort((a, b) => (b.l.sent_at || "").localeCompare(a.l.sent_at || ""));
+  const sources = Object.entries(shown.reduce((m, r) => (m[r.src] = (m[r.src] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);
+  $("view-count").textContent = shown.length;
+  $("rows").innerHTML = `<div class="pipe viz">
+    <div class="viz-tabs">${[["", "All", rows.length], ...Object.keys(OUTCOMES).map(k => [k, OUTCOMES[k], count(k)])].filter(([k, , n]) => !k || n)
+      .map(([k, label, n]) => `<button class="btn ${pick === k ? "on" : ""}" data-outcome="${k}" aria-pressed="${pick === k}">${esc(label)} ${n}</button>`).join("")}</div>
+    ${csvPanel(rows)}
+    <div class="viz-card wide"><h3>Where these came from</h3><div class="hint">${sources.map(([s, n]) => `${esc(s)} <b>${n}</b>`).join(" · ") || "None"}</div></div>
+    <div class="viz-card wide"><h3>Leads</h3>${shown.length ? `<table class="batches lead-table"><thead><tr><th>Company</th><th>Contact</th><th>Found on</th><th>Emailed</th><th>Outcome</th></tr></thead>
+    <tbody>${shown.map(({ l, out, src }) => `<tr class="row-link ${state.selected === l.key ? "on" : ""}" data-key="${esc(l.key)}" tabindex="0">
+      <td>${esc(l.company)}<div class="sub">${esc(l.kind === "posting" ? "Job posting" : "Founder")}</div></td>
+      <td>${esc(l.contact_name || "–")}${l.contact_role ? `<div class="sub">${esc(l.contact_role)}</div>` : ""}${l.team ? `<div class="sub">${esc(l.team)}</div>` : ""}</td>
+      <td>${l.source_url ? `<a href="${esc(l.source_url)}" target="_blank" rel="noopener">${esc(src)}</a>` : esc(src)}</td>
+      <td>${l.sent_to ? `${esc(l.sent_to)}<div class="sub">${esc(l.sent_at.slice(0, 10))}${l.email_status === "pattern" ? " · guessed" : l.email_status === "published" ? " · published" : ""}${l.bounced_emails.length ? ` · ${l.bounced_emails.length} earlier bounced` : ""}</div>` : "–"}</td>
+      <td><span class="tag ${["replied", "interview"].includes(out) ? "ok" : ""}">${esc(OUTCOMES[out])}</span></td></tr>`).join("")}</tbody></table>` : `<div class="hint">No leads here.</div>`}</div>
+  </div>`;
+}
+
+// The All leads CSV: pick outcomes, types, sources and columns, then download (opens in Excel).
+const CSV_COLS = [
+  ["company", "Company", l => l.company],
+  ["kind", "Type", l => l.kind === "posting" ? "Job posting" : "Founder"],
+  ["contact", "Contact", l => l.contact_name],
+  ["role", "Role", l => l.contact_role],
+  ["email", "Email", l => l.sent_to || l.email],
+  ["email_status", "Email status", l => l.email_status],
+  ["sent", "Emailed on", l => (l.sent_at || "").slice(0, 10)],
+  ["outcome", "Outcome", (l, r) => OUTCOMES[r.out]],
+  ["replied", "Replied on", l => (l.replied_at || "").slice(0, 10)],
+  ["bounced", "Bounced addresses", l => [...l.bounced_emails, ...(l.followups_stopped === "bounced" && l.sent_to ? [l.sent_to] : [])].join("; ")],
+  ["followups", "Follow-ups sent", l => l.followups.length],
+  ["source", "Found on", (l, r) => r.src],
+  ["source_url", "Source link", l => l.source_url],
+  ["company_url", "Website", l => l.company_url],
+  ["location", "Location", l => l.location],
+  ["round", "Round", l => l.round],
+  ["amount", "Amount (USD)", l => l.amount_usd],
+  ["announced", "Announced", l => l.announced_on],
+  ["fit", "Fit score", l => l.fit && l.fit.score],
+  ["linkedin", "LinkedIn", l => l.linkedin_url],
+  ["x", "X handle", l => l.x_handle],
+  ["posting", "Posting", l => l.posting_title],
+  ["posting_url", "Posting link", l => l.posting_url],
+  ["deadline", "Deadline", l => l.deadline],
+];
+const csv = { off: { outcome: new Set(), kind: new Set(), src: new Set() },
+  cols: new Set(["company", "kind", "contact", "role", "email", "sent", "outcome", "source", "source_url", "location"]), rows: [] };
+const csvPicked = () => csv.rows.filter(r => !csv.off.outcome.has(r.out) && !csv.off.kind.has(r.l.kind) && !csv.off.src.has(r.src));
+const csvLabel = () => `Download ${csvPicked().length} lead(s)`;
+function csvPanel(rows) {
+  csv.rows = rows;  // the search box narrows the download too
+  const box = (group, value, label, on) => `<label class="csv-opt"><input type="checkbox" data-csv="${group}" value="${esc(value)}" ${on ? "checked" : ""}> ${esc(label)}</label>`;
+  const present = f => [...new Set(rows.map(f))].sort();
+  const group = (title, html) => `<fieldset class="csv-group"><legend>${title}</legend>${html}</fieldset>`;
+  return `<div class="viz-card wide"><h3>Download as CSV (Excel)</h3>
+    ${group("Outcome", present(r => r.out).map(k => box("outcome", k, OUTCOMES[k], !csv.off.outcome.has(k))).join(""))}
+    ${group("Type", present(r => r.l.kind).map(k => box("kind", k, k === "posting" ? "Job postings" : "Founders", !csv.off.kind.has(k))).join(""))}
+    ${group("Found on", present(r => r.src).map(s => box("src", s, s, !csv.off.src.has(s))).join(""))}
+    ${group("Columns", CSV_COLS.map(([k, label]) => box("col", k, label, csv.cols.has(k))).join(""))}
+    <button class="btn" data-csv-download>${csvLabel()}</button></div>`;
+}
+function csvCell(v) {
+  let s = v == null ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;  // names come from the web: Excel must not run them as formulas
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function downloadCsv() {
+  const cols = CSV_COLS.filter(([k]) => csv.cols.has(k));
+  if (!cols.length) return toast("Pick at least one column.");
+  const lines = [cols.map(c => csvCell(c[1])), ...csvPicked().map(r => cols.map(([, , f]) => csvCell(f(r.l, r))))];
+  // The BOM tells Excel the file is UTF-8, so names with accents read right.
+  const blob = new Blob(["﻿" + lines.map(l => l.join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `leads-${today()}.csv` });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// Opportunity agent: events and calls for submissions.
+const today = () => new Date().toISOString().slice(0, 10);
+const openDeadline = o => o.deadline && o.deadline >= today();
+const nextDate = o => openDeadline(o) ? o.deadline : o.starts_on;
+function daysTo(iso) {
+  if (!iso) return "–";
+  const d = Math.round((new Date(iso + "T00:00") - new Date(today() + "T00:00")) / 864e5);
+  return d <= 0 ? "today" : d + "d";
+}
+function oppWhen(o) {
+  const dates = o.starts_on ? (o.ends_on && o.ends_on !== o.starts_on ? `${o.starts_on} → ${o.ends_on}` : o.starts_on) : "";
+  return [openDeadline(o) ? `${o.deadline_label} ${o.deadline}` : (o.deadline ? "" : o.deadline_label), dates].filter(Boolean).join(" · ");
+}
+// Badges from the AI check: travel paid, effort, and fit for you.
+const TRAVEL_LABEL = { covered: "✈ Travel paid", partial: "✈ Travel help", none: "No travel help", unknown: "Travel not stated" };
+function badges(o) {
+  const a = o.assessment;
+  if (!a) return "";
+  const fit = a.fit_score >= 75 ? "ok" : "";
+  return `<div class="sub">${o.picked ? `<span class="tag ok" style="margin-left:0">★ Picked</span>` : ""}`
+    + `${TRAVEL.has(a.travel) ? `<span class="tag ok">${TRAVEL_LABEL[a.travel]}</span>` : ""}`
+    + `${a.sponsors && a.sponsors.length ? `<span class="tag">sponsored</span>` : ""}`
+    + `<span class="tag ${fit}">fit ${a.fit_score}</span><span class="tag">${esc(a.effort)} effort</span></div>`;
+}
+function where(o) {
+  const a = o.assessment;
+  if (a && a.format !== "unknown") return a.format === "online" ? "Online" : `${a.format === "hybrid" ? "Hybrid · " : ""}${a.location || o.location}`;
+  return o.online ? "Online" : o.location;
+}
+function renderOpps(items) {
+  $("rows").innerHTML = items.length ? items.map(o => `
+    <div class="row ${state.selected === o.key ? "on" : ""} ${o.status === "skipped" ? "done" : ""}" data-key="${esc(o.key)}">
+      <div class="fit ${openDeadline(o) ? "due" : ""}" title="Days to ${openDeadline(o) ? "deadline" : "start"}">${daysTo(nextDate(o))}</div>
+      <div><div class="co">${esc(o.title)}</div><div class="sub">${esc(oppWhen(o))}</div>${badges(o)}</div>
+      <div class="who">${esc(where(o))}${o.rank ? " · " + esc(o.rank) : ""}</div>
+      <div class="status ${PLANNED.has(o.status) ? "applied" : ""}">${esc(o.status)}</div>
+    </div>`).join("") : `<div class="empty">Nothing here yet. ${VIEWS[state.view].find ? "Use the button above to search." : "Mark something interested to plan it here."}</div>`;
+}
+// A Google Calendar "add event" link (all-day; Google's end date is exclusive).
+function calendarUrl(title, from, to, o) {
+  const day = iso => iso.replaceAll("-", ""), end = new Date((to || from) + "T00:00Z"); end.setUTCDate(end.getUTCDate() + 1);
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(title)
+    + `&dates=${day(from)}/${day(end.toISOString().slice(0, 10))}&location=${encodeURIComponent(o.online ? "Online" : o.location)}&details=${encodeURIComponent(o.url)}`;
+}
+function strategySection(o) {
+  const s = o.strategy;
+  const intro = o.kind === "research"
+    ? "I'll read this venue's call for papers, find the tracks an undergraduate can get into (student research competitions, posters, late-breaking work, workshops), and match one to your own projects."
+    : "I'll read this conference's call for speakers and plan a talk or lightning-talk proposal from your own work, plus ways to attend for free.";
+  if (!s) return `<section><h4>Submission strategy</h4><div class="hint">${intro}</div>
+    <div class="actions"><button class="btn primary" id="plan">Plan a submission</button></div></section>`;
+  const list = (title, xs) => xs.length ? `<div class="k">${title}</div><ul class="plain">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const tone = { realistic: "ok", stretch: "warn" }[s.verdict] || "bad";
+  return `<section><h4>Submission strategy</h4>
+    <div class="result ${tone}"><div class="head">${esc(s.verdict)}</div><div class="why">${esc(s.summary)}</div></div>
+    ${s.tracks.map(t => `<div class="qa"><div class="qa-label"><span>${esc(t.name)}</span><a class="btn copy-a" href="${esc(t.source_url)}" target="_blank" rel="noopener">Call</a></div>
+      <div class="hint">${esc(t.deadline || "Deadline not announced")} · ${esc(t.format)}</div><div class="hint">${esc(t.eligibility)}</div></div>`).join("")
+      || `<div class="hint">No open track could be confirmed on the venue's own pages.</div>`}
+    <div class="k">What to submit</div><p style="margin:4px 0 0">${esc(s.what_to_submit)}</p>
+    ${list("Plan", s.plan)}${list("Getting there affordably", s.funding)}${list("Risks", s.risks)}
+    <div class="actions"><button class="btn" id="plan">Plan again</button></div></section>`;
+}
+function worthSection(o) {
+  const a = o.assessment;
+  if (!a) return `<section><h4>Is it worth going?</h4>
+    <div class="hint">I'll read the event's own pages and tell you where it is, whether it's in person, if they pay for travel, how much work it is, and how your projects fit.</div>
+    <div class="actions"><button class="btn primary" id="check">Check details</button></div></section>`;
+  const list = (title, xs) => xs.length ? `<div class="k">${title}</div><ul class="plain">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const tone = a.fit_score >= 75 ? "ok" : a.fit_score >= 50 ? "warn" : "bad";
+  const travel = TRAVEL.has(a.travel) ? "ok" : a.travel === "none" ? "bad" : "warn";
+  return `<section><h4>Is it worth going?</h4>
+    <div class="result ${tone}"><div class="head">Fit ${a.fit_score} · ${esc(a.effort)} effort</div><div class="why">${esc(a.summary)}</div></div>
+    <div class="k">Where</div><p style="margin:4px 0 0">${esc(a.format)} · ${esc(a.location || o.location || "not stated")}</p>
+    <div class="result ${travel}"><div class="head">${TRAVEL_LABEL[a.travel]}</div><div class="why">${esc(a.travel_details)}
+      ${a.travel_source_url ? ` <a href="${esc(a.travel_source_url)}" target="_blank" rel="noopener">Source</a>` : ""}</div></div>
+    ${o.picked ? `<div class="result ok"><div class="head">★ Picked for you</div><div class="why">${esc(o.picked)}. Marked Interested, so the morning run applies.</div></div>` : ""}
+    <div class="k">Can you take part?</div><p style="margin:4px 0 0">${esc({ yes: "Yes", no: "No", unclear: "Unclear from its pages" }[a.eligible] || a.eligible)}</p>
+    ${a.sponsors && a.sponsors.length ? `<div class="k">Sponsors</div><p style="margin:4px 0 0">${a.sponsors.map(esc).join(", ")}</p>` : ""}
+    <div class="k">Prizes</div><p style="margin:4px 0 0">${esc(a.prizes)}</p>
+    <div class="k">How your work gets recognized</div><p style="margin:4px 0 0">${esc(a.recognition)}</p>
+    <div class="k">Cost to you</div><p style="margin:4px 0 0">${esc(a.cost)}</p>
+    <div class="k">How much work</div><p style="margin:4px 0 0">${esc(a.effort_details)}</p>
+    ${list("How your skills apply", a.fit)}${list("Why it's worth it", a.highlights)}
+    <div class="actions"><button class="btn" id="check">Check again</button></div></section>`;
+}
+// Applying (hackathons) or RSVPing (events) for you in the saved browser.
+const APPLY_TONE = { submitted: ["ok", "✓ Applied"], ready: ["warn", "Dry run"], uncertain: ["warn", "Not confirmed: check the event page and your email"], needs_you: ["warn", "Needs you"], blocked: ["bad", "Not applied"], failed: ["bad", "Didn't work"] };
+function applySection(o) {
+  const a = o.application, verb = o.kind === "networking" ? "RSVP" : "apply";
+  if (!a) return `<section><h4>Application</h4>
+    <div class="hint">${o.status === "interested" ? `You marked this Interested, so I'll ${verb} for you tomorrow morning` : `Mark Interested and I'll ${verb} for you each morning`}, filling the form from candidate_context.md and your saved answers. Sign-ins, CAPTCHAs, paid tickets and questions only you can answer are left for you.</div>
+    <div class="actions"><button class="btn primary" id="apply-now">${o.kind === "networking" ? "RSVP" : "Apply"} for me now</button></div></section>`;
+  const [tone, head] = APPLY_TONE[a.status] || ["bad", a.status];
+  const proof = a.proof ? `/api/opportunities/proof?key=${encodeURIComponent(o.key)}` : "";
+  return `<section><h4>Application</h4>
+    <div class="result ${tone}"><div class="head">${esc(head)} · ${esc(when(a.at))}</div><div class="why">${esc(a.detail)}</div>
+      ${proof ? `<a href="${proof}" target="_blank" rel="noopener" title="The event's confirmation page"><img src="${proof}" alt="The event's confirmation page after applying"></a>` : ""}</div>
+    ${a.steps.length ? `<details><summary class="hint">What I did (${a.steps.length})</summary><ul class="plain">${a.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ul></details>` : ""}
+    ${a.status === "submitted" ? "" : `<div class="actions"><button class="btn" id="apply-retry" title="Only after checking it didn't go through">Allow another try</button></div>`}
+  </section>`;
+}
+function renderOpp(o) {
+  $("aside").classList.add("open");
+  $("chat-ctx").textContent = "General";
+  const links = [
+    `<a href="${esc(o.url)}" target="_blank" rel="noopener">Event page</a>`,
+    o.starts_on && `<a href="${esc(calendarUrl(o.title, o.starts_on, o.ends_on, o))}" target="_blank" rel="noopener">Add to calendar</a>`,
+    openDeadline(o) && `<a href="${esc(calendarUrl(`Deadline: ${o.title}`, o.deadline, o.deadline, o))}" target="_blank" rel="noopener">Add deadline to calendar</a>`,
+  ].filter(Boolean).join("");
+  const meta = [o.kind, o.online ? "Online" : o.location, o.rank, `via ${o.source}`].filter(Boolean);
+  const steps = [["interested", "Interested"], ["registered", "Registered"], ["submitted", "Submitted"], ["skipped", "Skip"]];
+  $("detail").innerHTML = `<div class="detail">
+    <div class="detail-top"><span class="eyebrow">Opportunity / Event</span><button class="btn close" id="close">Close</button></div>
+    <h2>${esc(o.title)}</h2>
+    <div class="lede">${esc(oppWhen(o))}</div>
+    <div class="meta">${meta.map(m => `<span>${esc(m)}</span>`).join("")}</div>
+    <div class="links">${links}</div>
+    ${o.topics.length ? `<div class="hint">${o.topics.map(esc).join(" · ")}</div>` : ""}
+    ${o.details ? `<p style="margin:12px 0 0">${esc(o.details)}</p>` : ""}
+    <div class="actions">
+      <a class="btn primary" href="${esc(o.url)}" target="_blank" rel="noopener">Open</a>
+      ${steps.filter(([s]) => s !== o.status).map(([s, label]) => `<button class="btn" data-ostatus="${s}">${label}</button>`).join("")}
+      ${o.status !== "new" ? `<button class="btn" data-ostatus="new">Clear</button>` : ""}
+    </div>
+    ${o.kind === "hackathon" || o.kind === "networking" ? applySection(o) : ""}
+    ${worthSection(o)}
+    ${o.kind === "research" || o.kind === "conference" ? strategySection(o) : ""}
+  </div>`;
+}
+
+// Job pipeline: what came back to your Gmail inboxes, as numbers, trends and a company list.
+// Stage order puts what needs you first; colors are the validated categorical slots.
+const STAGE_ORDER = ["offer", "interview", "assessment", "reply", "rejected", "waiting", "bounced"];
+const STAGE_LABEL = { applied: "Application received", reply: "Replied", assessment: "Assessment", interview: "Interview", offer: "Offer", rejected: "Rejected", bounced: "Bounced", waiting: "Waiting" };
+const INBOUND = [["confirmation", "Confirmation", "s1"], ["bounced", "Bounced", "s2"], ["heard", "Heard back", "s3"], ["rejected", "Rejected", "s4"]];
+const BREAKDOWNS = [["sources", "By address"], ["inboxes", "By inbox"], ["segments", "By company stage"]];
+const pctOf = (a, b) => b ? Math.round(100 * a / b) : 0;
+const NEEDS_YOU = new Set(["offer", "interview", "assessment", "reply"]);
+
+function vizTile(t) {
+  return `<div class="tile"><div class="tile-label">${esc(t.label)}</div><div class="tile-value">${esc(t.value)}</div><div class="tile-sub">${esc(t.sub)}</div></div>`;
+}
+function vizFunnel(title, steps) {
+  const top = steps[0][1] || 1;
+  return `<div class="viz-card"><h3>${esc(title)}</h3>${steps.map(([label, n], i) => {
+    const prev = i ? steps[i - 1][1] : 0;
+    const tip = i ? `${label}: ${n} (${pctOf(n, prev)}% of ${steps[i - 1][0].toLowerCase()}, ${prev - n} dropped)` : `${label}: ${n}`;
+    return `<div class="funnel-row" data-tip="${esc(tip)}"><span class="funnel-label">${esc(label)}</span>
+      <span class="funnel-track"><span class="funnel-bar" style="width:${n ? Math.max(1.5, 100 * n / top) : 0}%"></span></span>
+      <span class="funnel-num">${n}${i ? `<small>${pctOf(n, prev)}%</small>` : ""}</span></div>`;
+  }).join("")}</div>`;
+}
+function vizLegend(series) {
+  return `<div class="viz-legend">${series.map(([, label, s]) => `<span><i class="sw ${s}"></i>${esc(label)}</span>`).join("")}</div>`;
+}
+function vizDaily(days) {
+  const sentMax = Math.max(1, ...days.map(d => d.sent));
+  const inMax = Math.max(1, ...days.map(d => INBOUND.reduce((n, [k]) => n + d[k], 0)));
+  const axis = days.map((d, i) => `<span>${i % 5 === 0 || i === days.length - 1 ? esc(d.day.slice(5)) : ""}</span>`).join("");
+  const sent = days.map(d => `<div class="col" data-tip="${esc(d.day)}: ${d.sent} email${d.sent === 1 ? "" : "s"} sent">
+      <span class="seg sent" style="height:${100 * d.sent / sentMax}%"></span></div>`).join("");
+  const back = days.map(d => {
+    const total = INBOUND.reduce((n, [k]) => n + d[k], 0);
+    const tip = `${d.day}: ` + (total ? INBOUND.filter(([k]) => d[k]).map(([k, label]) => `${d[k]} ${label.toLowerCase()}`).join(", ") : "nothing");
+    return `<div class="col" data-tip="${esc(tip)}">${INBOUND.map(([k, , s]) => d[k] ? `<span class="seg ${s}" style="height:${100 * d[k] / inMax}%"></span>` : "").join("")}</div>`;
+  }).join("");
+  return `<div class="viz-card wide"><h3>Day by day, last 3 weeks</h3>
+    <div class="viz-sub">Emails you sent <b>${days.reduce((n, d) => n + d.sent, 0)}</b></div><div class="cols short">${sent}</div>
+    <div class="viz-sub">What came back <b>${days.reduce((n, d) => n + INBOUND.reduce((m, [k]) => m + d[k], 0), 0)}</b></div>${vizLegend(INBOUND)}
+    <div class="cols">${back}</div><div class="cols-axis">${axis}</div></div>`;
+}
+function vizBreakdown(ins) {
+  const which = state.pipeBreak || "sources", rows = ins[which] || [];
+  const parts = [["heard", "Replied", "s3"], ["quiet", "No reply yet", "s1"], ["bounced", "Bounced", "s2"]];
+  return `<div class="viz-card wide"><h3>Who replies, and where emails bounce</h3>
+    <div class="viz-tabs" role="tablist">${BREAKDOWNS.map(([id, label]) => `<button class="btn ${which === id ? "on" : ""}" role="tab" aria-selected="${which === id}" data-break="${id}">${label}</button>`).join("")}</div>
+    ${vizLegend(parts)}
+    ${rows.map(r => {
+      const v = { heard: r.heard, bounced: r.bounced, quiet: Math.max(0, r.sent - r.bounced - r.heard) };
+      return `<div class="brk-row"><span class="funnel-label">${esc(r.label)}</span>
+        <span class="brk-bar">${parts.map(([k, label, s]) => v[k] ? `<span class="seg ${s}" style="flex:${v[k]}" data-tip="${esc(r.label)}: ${v[k]} ${label.toLowerCase()} of ${r.sent}"></span>` : "").join("")}</span>
+        <span class="funnel-num">${r.sent}<small>${pctOf(r.bounced, r.sent)}% bounced · ${pctOf(r.heard, r.sent - r.bounced)}% replied</small></span></div>`;
+    }).join("") || `<div class="hint">Nothing sent yet.</div>`}</div>`;
+}
+function vizNotes(notes, median) {
+  const mark = { warn: "!", ok: "✓", info: "•" };
+  const lag = median === 0 ? "within a day of" : `a median of ${median} day${median === 1 ? "" : "s"} after`;
+  const all = median !== null && median !== undefined ? [...notes, { tone: "info", text: `Replies arrive ${lag} the first email.` }] : notes;
+  return `<div class="viz-card wide"><h3>What this says</h3><ul class="takeaways">${all.map(n => `<li class="${esc(n.tone)}"><span aria-hidden="true">${mark[n.tone] || "•"}</span>${esc(n.text)}</li>`).join("") || `<li class="info"><span>•</span>Not enough mail yet to say much.</li>`}</ul></div>`;
+}
+// Each run of first emails: how many went out, bounced, got a reply, or are still waiting.
+function vizBatches(rows) {
+  const at = s => new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `<div class="viz-card wide"><h3>Outreach batches</h3>${rows.length ? `<table class="batches">
+    <thead><tr><th>Sent at</th><th>From</th><th>Sent</th><th>Bounced</th><th>Replied</th><th>Waiting</th></tr></thead>
+    <tbody>${rows.map(b => `<tr><td>${esc(at(b.started))}</td><td>${esc(b.from || "")}</td><td>${b.sent}</td>
+      <td>${b.bounced} <small>${pctOf(b.bounced, b.sent)}%</small></td><td>${b.replied} <small>${pctOf(b.replied, b.sent - b.bounced)}%</small></td>
+      <td>${b.waiting}</td></tr>`).join("")}</tbody></table>` : `<div class="hint">Nothing sent yet.</div>`}</div>`;
+}
+// Companies as a board: one column per stage in pipeline order, most recent first.
+const BOARD_COLUMNS = ["waiting", "reply", "assessment", "interview", "offer", "rejected", "bounced"];
+const BOARD_CAP = 20;  // cards per column before "Show all"
+function boardCard(c) {
+  const last = c.emails[0];
+  // Drag it to another column, or (keyboard) pick one from its Move menu.
+  return `<div class="pipe-card ${c.key ? "link" : ""} ${state.selected && state.selected === c.key ? "on" : ""}" draggable="true" data-card="${esc(c.id)}" ${c.key ? `data-pipe-key="${esc(c.key)}"` : ""}>
+    <select class="pipe-move" data-move="${esc(c.id)}" aria-label="Move ${esc(c.company)} to another column">${BOARD_COLUMNS.map(id => `<option value="${id}" ${id === c.column ? "selected" : ""}>${esc(STAGE_LABEL[id])}</option>`).join("")}</select>
+    <div class="co">${esc(c.company)}${c.moved ? ` <span class="sub" title="You moved this card">· moved</span>` : ""}</div>${c.title ? `<div class="sub">${esc(c.title)}</div>` : ""}
+    <div class="pipe-subject">${last ? esc(last.subject) : esc(c.status === "contacted" ? "Emailed, no reply yet" : "Applied, no reply yet")}</div>
+    ${last ? `<div class="sub">${esc(last.received_at.slice(0, 10))}</div>` : ""}
+    ${!c.key && c.emails.length > 1 ? `<details><summary class="hint">${c.emails.length} emails</summary>${c.emails.map(e => `<div class="hint">${esc(e.received_at.slice(0, 10))}: ${esc(e.subject)}${gmailLink(e)}</div>`).join("")}</details>` : ""}
+  </div>`;
+}
+function companyBoard(cards) {
+  const open = state.pipeOpen || new Set();
+  return `<div class="viz-card wide"><h3>Companies</h3><div class="pipe-board">${BOARD_COLUMNS.map(id => {
+    const col = cards.filter(c => c.column === id).sort((a, b) => (b.last || "").localeCompare(a.last || ""));
+    const shown = open.has(id) ? col : col.slice(0, BOARD_CAP);
+    return `<div class="pipe-col ${NEEDS_YOU.has(id) && col.length ? "needs" : ""}" data-col="${id}">
+      <div class="pipe-head"><span>${esc(STAGE_LABEL[id])}</span><span>${col.length}</span></div>
+      ${shown.map(boardCard).join("") || `<div class="hint">None</div>`}
+      ${col.length > BOARD_CAP ? `<button class="btn more" data-more="${id}">${open.has(id) ? "Show fewer" : `Show all ${col.length}`}</button>` : ""}
+    </div>`;
+  }).join("")}</div></div>`;
+}
+function renderPipeline() {
+  const p = state.pipe, q = state.q, ins = p.insights;
+  const cards = p.cards.filter(c => !q || `${c.company} ${c.title} ${c.emails.map(e => e.subject).join(" ")}`.toLowerCase().includes(q));
+  $("view-count").textContent = cards.filter(c => NEEDS_YOU.has(c.column)).length;
+  const scanned = p.last_scan ? `last checked ${when(p.last_scan)}` : "not checked since the dashboard started";
+  $("rows").innerHTML = `<div class="pipe viz">
+    <div class="hint">${p.inboxes.length ? `Reading ${p.inboxes.map(esc).join(" and ")} every 30 minutes, read-only; ${esc(scanned)}.` : "Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD (and OUTREACH_GMAIL_*) to .env to track replies."}
+      ${p.error ? ` <span class="tag">Last check failed: ${esc(p.error)}</span>` : ""}</div>
+    ${ins ? `<div class="tiles">${ins.tiles.map(vizTile).join("")}</div>
+      <div class="viz-grid">${vizFunnel("Outreach", ins.funnels.outreach)}${vizFunnel("Applications", ins.funnels.applications)}</div>
+      ${vizNotes(ins.notes, ins.median_reply_days)}
+      ${vizDaily(ins.daily)}
+      ${vizBreakdown(ins)}` : ""}
+    ${vizBatches(p.batches || [])}
+    ${companyBoard(cards)}
+  </div>`;
+}
+// One tooltip for every chart mark that carries data-tip.
+(() => {
+  const tip = document.createElement("div");
+  tip.id = "viz-tip"; tip.setAttribute("role", "tooltip"); document.body.appendChild(tip);
+  document.addEventListener("mousemove", e => {
+    const t = e.target.closest && e.target.closest("[data-tip]");
+    if (!t) { tip.style.display = "none"; return; }
+    tip.textContent = t.dataset.tip; tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (e.clientY + 14) + "px";
+  });
+  // A scroll moves the mark out from under the pointer: don't leave its tooltip behind.
+  document.addEventListener("scroll", () => { tip.style.display = "none"; }, true);
+})();
+// The emails about one lead, newest first, on its detail page.
+function inboxSection(l) {
+  const card = state.pipe.cards.find(c => c.key === l.key);
+  if (!card || !card.emails.length) return "";
+  return `<section><h4>Inbox</h4>${card.emails.map(e => `<div class="qa"><div class="qa-label"><span>${esc(e.subject)}</span><span class="tag ${["interview", "offer", "reply", "assessment"].includes(e.stage) ? "ok" : ""}">${esc(STAGE_LABEL[e.stage])}</span></div>
+    <div class="hint">${esc(when(e.received_at))} · ${esc(e.sender_name || e.sender)} → ${esc(e.inbox)}${gmailLink(e)}</div><div class="hint">${esc(e.snippet)}</div></div>`).join("")}</section>`;
+}
+
+// Home: the landing page. Where things stand across both agents, and a door into each part.
+function renderHome() {
+  const tiles = (state.pipe.insights?.tiles) || [], tile = l => tiles.find(t => t.label === l)?.value ?? "–";
+  const h = new Date().getHours(), greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const needs = todayCount(), picked = state.opps.filter(o => o.picked && o.status !== "skipped").length;
+  const dueSoon = state.cal.filter(i => i.day >= today() && ["deadline", "apply"].includes(i.kind) && i.mine).sort((a, b) => a.day.localeCompare(b.day));
+  const said = [needs ? `${needs} thing${needs > 1 ? "s" : ""} need${needs > 1 ? "" : "s"} you` : "Nothing needs you right now",
+    picked ? `${picked} hackathon${picked > 1 ? "s" : ""} picked for you` : "", dueSoon[0] ? `next deadline ${dueSoon[0].day.slice(5)}: ${dueSoon[0].title.replace(/^[^:]+: /, "")}` : ""].filter(Boolean).join(" · ");
+  const checked = state.opps.filter(o => o.assessment).length, paid = state.opps.filter(o => o.assessment && ["covered", "partial"].includes(o.assessment.travel)).length;
+  const count = id => navCount(id, VIEWS[id]);
+  const doors = [
+    ["today", "Today", "What needs you now, with a link to each thing."],
+    ["jobs", "Job pipeline", "Replies, bounces and interviews from both inboxes, as charts and a board."],
+    ["startups", "Startups", "Recently funded teams, scored against your resume."],
+    ["big", "Big companies", "Open Winter 2027 postings."],
+    ["hackathons", "Hackathons", "Devpost and MLH, checked for travel, sponsors and fit."],
+    ["conferences", "Tech conferences", "Talk deadlines and events worth a trip."],
+    ["research", "Research venues", "Student tracks, posters and papers, with a plan."],
+    ["calendar", "Calendar", "Every deadline, event and follow-up in one place."],
+  ];
+  const recent = state.pipe.cards.flatMap(c => c.emails.slice(0, 1).map(e => ({ ...e, key: c.key, company: c.company }))).sort((a, b) => b.received_at.localeCompare(a.received_at)).slice(0, 6);
+  const p = state.pipe;
+  $("rows").innerHTML = `<div class="home">
+    <div class="hero"><div class="eyebrow">Winter 2027</div><h2>${greet}.</h2><p>${esc(said)}.</p>
+      <div class="hero-links"><a class="btn primary" href="#/today">What needs me</a><a class="btn" href="#/jobs">Job pipeline</a><a class="btn" href="#/picked">Picked hackathons</a></div></div>
+    <h3 class="home-h">Internship agent</h3>
+    <div class="tiles">${[["Leads tracked", state.leads.length, `${state.leads.filter(l => l.status === "contacted").length} contacted`], ["Emailed", tile("Emailed"), "outreach sent"], ["Replies", tile("Replies"), "from people"], ["Applied", tile("Applied"), "applications"]].map(([l, v, s]) => vizTile({ label: l, value: v, sub: s })).join("")}</div>
+    <h3 class="home-h">Opportunity agent</h3>
+    <div class="tiles">${[["Events found", state.opps.length, "hackathons, conferences, research"], ["Checked", checked, "location, travel, fit"], ["Picked for you", picked, "sponsored hackathons"], ["Travel paid", paid, "events that pay your way"]].map(([l, v, s]) => vizTile({ label: l, value: v, sub: s })).join("")}</div>
+    <h3 class="home-h">Jump in</h3>
+    <div class="doors">${doors.map(([id, title, blurb]) => `<a class="door" href="#/${id}"><span class="door-top"><b>${esc(title)}</b><span>${count(id)}</span></span><span class="sub">${esc(blurb)}</span></a>`).join("")}</div>
+    <div class="home-cols">
+      <section><h3 class="home-h">Latest from your inboxes</h3>${recent.map(e => `<a class="today-row" href="#/jobs${e.key ? "/" + enc(e.key) : ""}"><span class="co">${esc(e.company)}</span><span class="sub">${esc(STAGE_LABEL[e.stage])}: ${esc(e.subject)}</span><span class="when">${esc(e.received_at.slice(0, 10))}</span></a>`).join("") || `<div class="hint">No recruiting mail yet.</div>`}</section>
+      <section><h3 class="home-h">Closing soon</h3>${dueSoon.slice(0, 6).map(i => `<a class="today-row" href="#/calendar"><span class="co">${esc(i.title)}</span><span class="sub">${esc(CAL_KIND[i.kind])}</span><span class="when">${esc(i.day.slice(5))}</span></a>`).join("") || `<div class="hint">No deadlines on the calendar yet.</div>`}</section>
+    </div>
+    <div class="hint home-foot">${p.inboxes && p.inboxes.length ? `Reading ${p.inboxes.map(esc).join(" and ")} every 30 minutes${p.last_scan ? `, last ${esc(when(p.last_scan))}` : ""}.` : "Gmail isn't connected."} ${state.sender ? `Sending as ${esc(state.sender)}.` : "Email sending is off."}</div>
+  </div>`;
+}
+// Today: what needs you now, each row a link to its own page.
+function todaySections() {
+  const t = today(), week = addDays(t, 7);
+  const needs = [
+    ...state.pipe.cards.filter(c => NEEDS_YOU.has(c.column)).map(c => ({
+      href: `#/jobs/${enc(c.key || "")}`.replace(/\/$/, ""), title: c.company,
+      sub: `${STAGE_LABEL[c.column]}${c.emails[0] ? ": " + c.emails[0].subject : ""}`, when: c.emails[0]?.received_at.slice(0, 10) })),
+    ...state.opps.filter(o => o.application && ["needs_you", "uncertain"].includes(o.application.status) && o.status !== "skipped").map(o => ({
+      href: `#/plans/${enc(o.key)}`, title: o.title, sub: o.application.detail, when: o.deadline || o.starts_on })),
+  ];
+  const closing = state.opps.filter(o => ["interested", "registered"].includes(o.status) && openDeadline(o) && o.deadline <= week && !(o.application && o.application.status === "submitted"))
+    .sort((a, b) => a.deadline.localeCompare(b.deadline)).map(o => ({
+      href: `#/plans/${enc(o.key)}`, title: o.title, sub: `${o.deadline_label || "Closes"} ${o.deadline}`, when: daysTo(o.deadline) }));
+  const queued = state.opps.filter(o => o.picked && o.status === "interested" && !o.application).map(o => ({
+    href: `#/picked/${enc(o.key)}`, title: o.title, sub: `Picked for you: ${o.picked}`, when: o.deadline || o.starts_on }));
+  const due = state.cal.filter(i => i.kind === "followup" && i.day <= t);
+  const followups = due.length ? [{ href: "#/calendar", title: `${due.length} follow-up${due.length > 1 ? "s" : ""} due`, sub: "People emailed 5+ days ago with no reply", when: "" }] : [];
+  return [["Needs you", needs, "Replies, interviews, and events that stopped at a check or a sign-in."],
+    ["Closing this week", closing, "Events you're going to or applying to that close within 7 days."],
+    ["Queued for tomorrow's run", queued, "Hackathons picked for you; the morning run applies."],
+    ["Follow-ups", followups, ""]];
+}
+const todayCount = () => todaySections().slice(0, 2).reduce((n, [, rows]) => n + rows.length, 0);
+function renderToday() {
+  const sections = todaySections();
+  $("view-count").textContent = todayCount();
+  const empty = sections.every(([, rows]) => !rows.length);
+  $("rows").innerHTML = `<div class="today">${empty ? `<div class="empty">Nothing needs you right now.</div>` : sections.filter(([, rows]) => rows.length).map(([title, rows, hint]) => `
+    <section class="today-sec"><h3>${esc(title)} <span>${rows.length}</span></h3>${hint ? `<div class="hint">${esc(hint)}</div>` : ""}
+      ${rows.slice(0, 12).map(r => `<a class="today-row" href="${esc(r.href)}"><span class="co">${esc(r.title)}</span><span class="sub">${esc(r.sub)}</span><span class="when">${esc(r.when || "")}</span></a>`).join("")}
+      ${rows.length > 12 ? `<div class="hint">+${rows.length - 12} more</div>` : ""}</section>`).join("")}</div>`;
+}
+// Bottom tab bar (phones): the four pages you use most, and the rest under More.
+const TABS = [["today", "Today"], ["jobs", "Jobs"], ["hackathons", "Events"], ["calendar", "Calendar"]];
+function renderTabs() {
+  const v = VIEWS[state.view];
+  const active = v.today ? "today" : v.pipe ? "jobs" : v.opp ? "hackathons" : v.cal ? "calendar" : "more";
+  const n = todayCount();
+  $("tabs").innerHTML = TABS.map(([id, label]) => `<a class="tab ${active === id ? "on" : ""}" href="#/${id}">${label}${id === "today" && n ? `<b>${n}</b>` : ""}</a>`).join("")
+    + `<button class="tab ${active === "more" ? "on" : ""}" id="tab-more">More</button>`;
+}
+// Calendar: one month grid and the next 30 days, for both agents.
+const CAL_KIND = { apply: "Apply by", deadline: "Deadline", event: "Event", followup: "Follow-up" };
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// Picking kinds in the legend shows every item of those kinds, not only yours.
+function calShown() {
+  const kinds = state.calKinds;
+  return state.cal.filter(i => (kinds.size ? kinds.has(i.kind) : state.calAll || i.mine)
+    && (!state.q || `${i.title} ${i.detail}`.toLowerCase().includes(state.q)));
+}
+function calChip(i) {
+  return `<button class="cal-item k-${i.kind}" data-cal-key="${esc(i.key)}" title="${esc(CAL_KIND[i.kind] + ": " + i.title)}">${esc(i.title)}</button>`;
+}
+function renderCalendar() {
+  const shown = calShown();
+  $("view-count").textContent = shown.filter(i => i.day >= today()).length;
+  const byDay = {};
+  for (const i of shown) {
+    // A short event shows on each of its days; one longer than 4 days (a weeks-long online
+    // hackathon) only on its first, since its closing deadline is an item of its own.
+    const last = i.end && i.end <= addDays(i.day, 4) ? i.end : i.day;
+    for (let d = i.day; d <= last; d = addDays(d, 1)) (byDay[d] ||= []).push(i);
+  }
+  const [y, m] = state.calMonth.split("-").map(Number);
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;  // weeks start on Monday
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let cells = "";
+  for (let k = 0; k < lead; k++) cells += `<div class="cal-day blank"></div>`;
+  for (let d = 1; d <= days; d++) {
+    const iso = `${state.calMonth}-${String(d).padStart(2, "0")}`, xs = byDay[iso] || [];
+    cells += `<div class="cal-day ${iso === today() ? "today" : ""}"><span class="cal-num">${d}</span>
+      ${xs.slice(0, 3).map(calChip).join("")}${xs.length > 3 ? `<div class="cal-more">+${xs.length - 3} more</div>` : ""}</div>`;
+  }
+  const filtered = state.calKinds.size > 0;
+  // Filtered by kind: every upcoming one; otherwise the next 30 days.
+  const soon = shown.filter(i => i.day >= today() && (filtered || i.day <= addDays(today(), 30)));
+  const upcoming = state.cal.filter(i => i.day >= today());
+  const month = new Date(Date.UTC(y, m - 1, 1)).toLocaleString([], { month: "long", year: "numeric", timeZone: "UTC" });
+  $("rows").innerHTML = `<div class="cal">
+    <div class="cal-bar">
+      <button class="btn" data-cal-nav="-1" aria-label="Previous month">‹</button><h2>${esc(month)}</h2><button class="btn" data-cal-nav="1" aria-label="Next month">›</button>
+      <button class="btn" data-cal-nav="0">Today</button><span class="spacer"></span>
+      <label><input type="checkbox" id="cal-all" ${state.calAll ? "checked" : ""} ${filtered ? "disabled" : ""}> Show everything</label>
+      <a class="btn" href="/api/calendar.ics${state.calAll || filtered ? "?everything=true" : ""}" download>Download .ics</a>
+    </div>
+    <div class="cal-legend" role="group" aria-label="Show only">
+      ${Object.entries(CAL_KIND).map(([k, label]) => `<button class="cal-item k-${k} ${state.calKinds.has(k) ? "on" : ""}" data-cal-kind="${k}" aria-pressed="${state.calKinds.has(k)}" title="Show every ${label.toLowerCase()} item">${label} <span>${upcoming.filter(i => i.kind === k).length}</span></button>`).join("")}
+      ${filtered ? `<button class="btn" data-cal-kind="">Clear filter</button>` : ""}
+    </div>
+    <div class="cal-grid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<div class="cal-dow">${d}</div>`).join("")}${cells}</div>
+    <div class="agenda"><div class="k">${filtered ? `All upcoming: ${[...state.calKinds].map(k => CAL_KIND[k]).join(", ")} (${soon.length})` : "Next 30 days"}</div>
+      ${soon.length ? soon.map(i => `<div class="agenda-row"><span class="sub">${esc(i.day)}${i.end && i.end !== i.day ? " → " + esc(i.end) : ""}</span>${calChip(i)}<span class="sub">${esc(i.detail || CAL_KIND[i.kind])}</span></div>`).join("")
+        : `<div class="hint">Nothing ${filtered ? "upcoming of this kind" : "in the next 30 days"}. ${state.calAll || filtered ? "" : "Tick Show everything, or mark events Interested to add them."}</div>`}
+    </div>
+    <div class="hint">Shown by default: your follow-ups, events you marked, and checked events with fit 75+ or travel paid. Click a kind above to see all of it.</div>
+  </div>`;
+}
+
+// The lead's main contact, or one of its other people (p).
+function linkedinUrl(l, p) {
+  const url = p ? p.linkedin_url : l.linkedin_url, name = p ? p.name : l.contact_name;
+  if (url) return url;
+  const q = [name || "", l.company].join(" ").trim();
+  return "https://www.linkedin.com/search/results/people/?keywords=" + encodeURIComponent(q);
+}
+function peopleSection(l) {
+  const people = l.people || [];
+  const rows = people.map((p, i) => `<div class="qa">
+      <div class="qa-label"><span>${esc(p.name)}</span><button class="btn copy-a" data-person="${i}">${l.draft ? "Copy note and open" : "Open"} LinkedIn${p.linkedin_url ? "" : " search"}</button></div>
+      <div class="hint">${esc(p.role)}${p.source_url ? ` · <a href="${esc(p.source_url)}" target="_blank" rel="noopener">Source</a>` : ""}</div>
+    </div>`).join("");
+  return `<section><h4>More people to connect with</h4>
+    ${rows || `<div class="hint">I'll look for at least three people beyond the main contact: founders and first engineers at an early-stage startup; engineering managers, recruiters and engineers at a larger one.</div>`}
+    <div class="actions"><button class="btn ${people.length ? "" : "primary"}" id="people">${people.length ? "Look again" : "Find people"}</button></div>
+  </section>`;
+}
+// Your 2nd and 3rd degree LinkedIn connections there, from the server browser's search.
+function networkSection(l) {
+  const net = l.network || [];
+  const rows = net.map(p => `<div class="qa">
+      <div class="qa-label"><span>${esc(p.name)} <span class="sub">${p.degree === 2 ? "2nd" : "3rd+"}</span></span><a class="btn" href="${esc(p.profile_url)}" target="_blank" rel="noopener">Open LinkedIn</a></div>
+      <div class="hint">${esc(p.headline)}${p.mutual ? ` · ${esc(p.mutual)}` : ""}</div>
+    </div>`).join("");
+  const checked = l.network_checked_at ? `Checked ${esc(l.network_checked_at.slice(0, 10))}.` : "";
+  return `<section><h4>Your LinkedIn network here</h4>
+    ${rows || `<div class="hint">${checked ? checked + " No 2nd or 3rd degree connections work here." : "I'll search LinkedIn in the server browser (sign in there first) for 2nd and 3rd degree connections who work here. Read-only: nothing is sent."}</div>`}
+    ${rows && checked ? `<div class="hint">${checked} A 2nd degree person's mutual connection can introduce you.</div>` : ""}
+    <div class="actions"><button class="btn ${l.network_checked_at ? "" : "primary"}" id="network">${l.network_checked_at ? "Check again" : "Check my network"}</button></div>
+  </section>`;
+}
+// What happened on the last submit, with the employer's confirmation page as proof.
+function resultCard(l, app) {
+  const s = app.submission_status;
+  if (!s || s === "pending") return "";
+  const [tone, head] = {
+    submitted: ["ok", `✓ Submitted${app.submitted_at ? ` · ${when(app.submitted_at)}` : ""}`],
+    uncertain: ["warn", "Not confirmed: check your email before retrying"],
+    ready: ["warn", "Filled in, not submitted (dry run)"],
+    skipped: ["bad", "Skipped"],
+  }[s] || ["bad", "Not submitted"];
+  const proof = l.has_proof ? `/api/application/proof?key=${encodeURIComponent(l.key)}` : "";
+  return `<div class="result ${tone}"><div class="head">${esc(head)}</div>
+    ${app.submission_detail ? `<div class="why">${esc(app.submission_detail)}</div>` : ""}
+    ${proof ? `<a href="${proof}" target="_blank" rel="noopener" title="Open the full confirmation page screenshot"><img src="${proof}&t=${encodeURIComponent(app.submitted_at || "")}" alt="The employer's confirmation page after submitting"></a>` : ""}
+  </div>`;
+}
+function applicationSection(l) {
+  const app = l.application;
+  if (!app) return `<section><h4>Application answers</h4>
+    <div class="hint">I'll read this posting's application questions and draft answers from the job requirements and your experience.</div>
+    <div class="actions"><button class="btn" id="prep">Prepare answers</button><button class="btn primary" id="auto-app" title="Prepare answers and submit in one step">Auto-apply</button></div></section>`;
+  const need = app.answers.filter(a => a.needs_user_input && a.question.kind !== "file").length;
+  const origin = app.source === "form" ? "From this posting's real application form." : "This site only shows its form after you sign in, so these are answers to the usual questions.";
+  const items = app.answers.map((a, i) => {
+    const q = a.question;
+    if (q.kind === "file") return `<div class="qa"><div class="qa-label"><span>${esc(q.label)}${q.required ? ' <span class="req">*</span>' : ""}</span></div><div class="hint">${esc(a.note)}</div></div>`;
+    const badge = a.needs_user_input ? `<span class="tag">${a.note.startsWith("Optional") ? "Optional" : "Needs you"}</span>`
+      : a.note === "From your saved answers." ? `<span class="tag ok">Saved answer</span>` : "";
+    const opts = q.options.length ? `<div class="hint">Options: ${q.options.map(esc).join(" · ")}</div>` : "";
+    const note = a.note && a.note !== "From your saved answers." && !a.needs_user_input ? `<div class="hint">${esc(a.note)}</div>` : (a.needs_user_input && a.note ? `<div class="hint">${esc(a.note)}</div>` : "");
+    return `<div class="qa">
+      <div class="qa-label"><span>${esc(q.label)}${q.required ? ' <span class="req">*</span>' : ""}</span>${badge}<button class="btn copy-a" data-copy-a="${i}">Copy</button></div>
+      <textarea class="${q.kind === "long_text" ? "long" : ""}" data-ans="${i}">${esc(a.answer)}</textarea>
+      ${opts}${note}
+    </div>`;
+  }).join("");
+  return `<section><h4>Application answers</h4>
+    <div class="hint">${origin} ${need ? `<b>${need}</b> need your input; what you type there is remembered for future applications.` : "Everything is filled in."}</div>
+    ${resultCard(l, app)}
+    ${app.cover_letter ? `<div class="qa"><div class="qa-label"><span>Tailored cover letter</span><button class="btn" data-copy-letter>Copy</button></div><textarea class="long" id="cover-letter">${esc(app.cover_letter)}</textarea></div>` : ""}
+    ${items}
+    <div class="actions"><button class="btn primary" id="save-ans">Save answers</button>${app.submission_status === "uncertain" ? `<button class="btn" id="retry-app" title="Only after checking your email and the job site">Wasn't submitted, allow retry</button>` : app.submission_status === "submitted" ? "" : `<button class="btn primary" id="submit-app">Submit application</button><button class="btn primary" id="auto-app" title="Prepare answers and submit in one step">Auto-apply</button>`}<button class="btn" id="prep">Re-read questions and redo</button></div>
+  </section>`;
+}
+function renderDetail() {
+  if (state.selected) shell.aside = false;  // choosing something opens its details
+  applyShell();
+  $("ask-ctx").textContent = askAbout();
+  const opp = (VIEWS[state.view].opp || VIEWS[state.view].cal) && state.opps.find(x => x.key === state.selected);
+  if (opp) return renderOpp(opp);
+  const l = VIEWS[state.view].opp ? null : state.leads.find(x => x.key === state.selected);
+  const aside = $("aside"), detail = $("detail");
+  $("chat-ctx").textContent = l ? `About ${l.company}` : "General";
+  if (!l) { aside.classList.remove("open"); detail.innerHTML = `<div class="placeholder"><span class="placeholder-index">01 / Detail</span><span class="placeholder-rule"></span><h2>Select an opportunity.</h2><p>Review its fit, dates, contacts and next steps in one place.</p></div>`; return; }
+  aside.classList.add("open");
+  const fit = l.fit, d = l.draft;
+  const meta = [l.segment ? (l.segment === "big" ? "Big company" : l.segment + "-stage startup") : "Unclassified", l.region ? ({canada: "Canada", usa: "USA", europe: "Europe"})[l.region] : "", l.location, l.kind === "founder" ? "Founder outreach" : "Posting"].filter(Boolean);
+  const links = [
+    l.posting_url && `<a href="${esc(l.posting_url)}" target="_blank" rel="noopener">Posting</a>`,
+    l.company_url && `<a href="${esc(l.company_url)}" target="_blank" rel="noopener">Website</a>`,
+    `<a href="${esc(l.source_url)}" target="_blank" rel="noopener">Source</a>`,
+    l.x_url && `<a href="${esc(l.x_url)}" target="_blank" rel="noopener">X @${esc(l.x_handle)}</a>`,
+    `<a href="${esc(linkedinUrl(l))}" target="_blank" rel="noopener">LinkedIn${l.linkedin_url ? "" : " search"}</a>`,
+  ].filter(Boolean).join("");
+  const list = (title, xs) => xs && xs.length ? `<div class="k">${title}</div><ul class="plain">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const guessed = l.email && l.email_status === "pattern";
+  const canSend = !!state.sender && !!d;
+  const armed = state.armed === l.key;
+  const emailSection = d ? `
+    <section>
+      <h4>Email</h4>
+      ${l.sent_at ? `<div class="hint"><span class="tag ok">Sent</span> to ${esc(l.sent_to)} on ${esc(l.sent_at.slice(0, 10))}</div>` : ""}
+      <label class="field">To ${guessed ? `<span class="tag" title="${esc(l.email_source)}">Unverified guess</span>` : l.email ? `<span class="tag ok">Published</span>` : ""}</label>
+      <input class="text" id="f-to" value="${esc(l.email || "")}" placeholder="name@company.com">
+      ${guessed ? `<label class="check"><input type="checkbox" id="f-verified"> I've checked this address is correct</label>` : ""}
+      <label class="field">Subject</label>
+      <input class="text" id="f-subject" value="${esc(d.email_subject)}">
+      <label class="field">Message</label>
+      <textarea id="f-body">${esc(d.email_body)}</textarea>
+      <label class="check"><input type="checkbox" id="f-attach" checked> Attach resume (PDF)</label>
+      <div class="actions">
+        <button class="btn ${armed ? "danger" : "primary"}" id="send" ${canSend ? "" : "disabled"}>${armed ? "Click again to send" : l.sent_at ? "Send again" : "Send email"}</button>
+        <button class="btn" data-copy="email">Copy</button>
+      </div>
+      ${state.sender ? "" : `<div class="hint">Sending is off until Gmail is set up in .env.</div>`}
+    </section>
+    <section>
+      <h4>LinkedIn</h4>
+      <label class="field">Connection note <span class="counter" id="li-count"></span></label>
+      <textarea class="short" id="f-li" maxlength="200">${esc(d.linkedin_note || "")}</textarea>
+      <div class="actions"><button class="btn" id="li-go">Copy note and open LinkedIn</button></div>
+      <div class="hint">LinkedIn doesn't allow automated invitations. Paste the note and send it yourself.</div>
+    </section>
+    <section>
+      <h4>X direct message</h4>
+      <textarea class="short" id="f-dm">${esc(d.x_dm)}</textarea>
+      <div class="actions"><button class="btn" id="dm-go">${l.x_url ? "Copy and open X profile" : "Copy"}</button></div>
+    </section>` : `
+    <section><h4>Outreach</h4><div class="hint">No draft yet.</div>
+      <div class="actions"><button class="btn primary" data-draft="1">Write draft</button></div></section>`;
+  const notes = (l.notes || []).slice().reverse();
+  detail.innerHTML = `<div class="detail">
+    <div class="detail-top"><span class="eyebrow">Opportunity / Detail</span><button class="btn close" id="close">Close</button></div>
+    <h2>${esc(l.company)}</h2>
+    <div class="lede">${esc(subtitle(l))}</div>
+    <div class="meta">${meta.map(esc).map(m => `<span>${m}</span>`).join("")}</div>
+    <div class="links">${links}</div>
+    ${l.what_they_build ? `<p style="margin:12px 0 0">${esc(l.what_they_build)}</p>` : ""}
+    ${l.contact_name || l.contact_role ? `<p style="margin:10px 0 0"><b>${esc(l.contact_name || "Contact")}</b>${l.contact_role ? ", " + esc(l.contact_role) : ""}${l.team ? ", " + esc(l.team) : ""}</p>` : ""}
+    <div class="actions">
+      ${l.posting_url ? `<a class="btn primary" href="${esc(l.posting_url)}" target="_blank" rel="noopener">Open application</a>` : ""}
+      ${l.kind === "posting" && l.status !== "applied" ? `<button class="btn" data-status="applied">Mark applied</button>` : ""}
+      ${l.status !== "contacted" ? `<button class="btn" data-status="contacted">Mark contacted</button>` : ""}
+      ${l.status !== "skipped" ? `<button class="btn" data-status="skipped">Skip</button>` : ""}
+      ${DONE.has(l.status) ? `<button class="btn" data-status="scored">Move back to to-do</button>` : ""}
+    </div>
+    ${fit ? `<section><h4>Fit</h4>
+      <div class="score-line"><span class="big fit ${fit.verdict}">${fit.score}</span><span class="sub">${esc(fit.verdict)} fit</span></div>
+      ${list("Why", fit.reasons)}${list("Concerns", fit.concerns)}${list("Talking points", fit.talking_points)}
+    </section>` : ""}
+    ${inboxSection(l)}
+    ${notes.length ? `<section><h4>Your notes</h4><ul class="note-list">${notes.map(n => `<li><time>${esc(n.at.slice(0, 10))}</time>${esc(n.text)}</li>`).join("")}</ul></section>` : ""}
+    ${peopleSection(l)}
+    ${networkSection(l)}
+    ${l.kind === "posting" ? applicationSection(l) : ""}
+    ${emailSection}
+    ${d ? `<div class="actions" style="margin-top:18px"><button class="btn" data-draft="1">Rewrite drafts</button></div>` : ""}
+  </div>`;
+  const li = $("f-li");
+  if (li) { const upd = () => $("li-count").textContent = `${li.value.length}/200`; li.addEventListener("input", upd); upd(); }
+}
+
+$("nav").addEventListener("click", e => {
+  const b = e.target.closest("[data-view]"); if (!b) return;
+  document.body.classList.remove("menu-open");
+  go(b.dataset.view);
+});
+$("q").addEventListener("input", e => { state.q = e.target.value.toLowerCase(); renderRows(); });
+$("due").addEventListener("change", e => { state.due = e.target.value; renderRows(); });
+$("posted").addEventListener("change", e => { state.posted = e.target.value; renderRows(); });
+$("where").addEventListener("change", e => { state.where = e.target.value; renderRows(); });
+$("region").addEventListener("change", e => { state.region = e.target.value; renderRows(); });
+$("rows").addEventListener("change", e => {
+  if (e.target.id === "cal-all") { state.calAll = e.target.checked; renderNav(); renderRows(); }
+  if (e.target.dataset.move) moveCard(e.target.dataset.move, e.target.value);
+  const group = e.target.dataset.csv;
+  if (group) {  // only the count changes, so the checkbox keeps focus
+    const set = group === "col" ? csv.cols : csv.off[group];
+    (group === "col") === e.target.checked ? set.add(e.target.value) : set.delete(e.target.value);
+    $("rows").querySelector("[data-csv-download]").textContent = csvLabel();
+  }
+});
+// Board cards move by drag and drop; the server keeps the move until a newer email arrives.
+async function moveCard(id, column) {
+  const card = state.pipe.cards.find(c => c.id === id);
+  if (!card || card.column === column) return;
+  const was = card.column;
+  card.column = column; card.moved = true; renderRows();
+  try { await api("/api/pipeline/move", { card: id, column }); }
+  catch (err) { card.column = was; renderRows(); toast(`Couldn't move it: ${err.message}`); }
+}
+$("rows").addEventListener("dragstart", e => {
+  const card = e.target.closest && e.target.closest("[data-card]"); if (!card) return;
+  e.dataTransfer.setData("text/plain", card.dataset.card); e.dataTransfer.effectAllowed = "move";
+  card.classList.add("dragging");
+});
+$("rows").addEventListener("dragend", e => { e.target.classList && e.target.classList.remove("dragging"); });
+$("rows").addEventListener("dragover", e => {
+  const col = e.target.closest("[data-col]"); if (!col) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = "move";
+  document.querySelectorAll(".pipe-col.drop").forEach(c => c !== col && c.classList.remove("drop"));
+  col.classList.add("drop");
+});
+$("rows").addEventListener("dragleave", e => {
+  const col = e.target.closest("[data-col]");
+  if (col && !col.contains(e.relatedTarget)) col.classList.remove("drop");
+});
+$("rows").addEventListener("drop", e => {
+  const col = e.target.closest("[data-col]"); if (!col) return;
+  e.preventDefault(); col.classList.remove("drop");
+  moveCard(e.dataTransfer.getData("text/plain"), col.dataset.col);
+});
+// Panels fold away from their heading and resize from their bottom-right corner; both are
+// remembered per page.
+const folds = (() => { try { return JSON.parse(localStorage.getItem("folds") || "{}"); } catch { return {}; } })();
+function saveFolds() { try { localStorage.setItem("folds", JSON.stringify(folds)); } catch {} }
+function foldPanels() {
+  $("rows").querySelectorAll(".viz-card, .today-sec, .home section").forEach(p => {
+    const h = p.querySelector(":scope > h3"); if (!h || !h.firstChild) return;
+    const id = p.dataset.fold = `${state.view}:${h.firstChild.textContent.trim()}`, f = folds[id] || {};
+    h.classList.add("fold-h"); h.tabIndex = 0; h.setAttribute("role", "button"); h.setAttribute("aria-expanded", String(!f.shut));
+    p.classList.add("fold"); p.classList.toggle("shut", !!f.shut);
+    p.style.height = f.h && !f.shut ? f.h + "px" : "";
+  });
+}
+new MutationObserver(foldPanels).observe($("rows"), { childList: true });
+function toggleFold(h) {
+  const p = h.parentElement, f = folds[p.dataset.fold] || (folds[p.dataset.fold] = {});
+  f.shut = !f.shut; saveFolds(); foldPanels();
+}
+$("rows").addEventListener("keydown", e => {
+  const h = e.target.closest(".fold-h");
+  if (h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleFold(h); }
+  const row = e.target.closest("tr.row-link");
+  if (row && e.key === "Enter") go(state.view, row.dataset.key);
+});
+// A resize sets an inline height; keep it for next time.
+document.addEventListener("pointerup", () => {
+  let changed = false;
+  $("rows").querySelectorAll(".fold:not(.shut)").forEach(p => {
+    const h = parseInt(p.style.height, 10), f = folds[p.dataset.fold] || {};
+    if (h && f.h !== h) { folds[p.dataset.fold] = { ...f, h }; changed = true; }
+  });
+  if (changed) saveFolds();
+});
+$("rows").addEventListener("click", async e => {
+  const fh = e.target.closest(".fold-h");
+  if (fh) return toggleFold(fh);
+  const outcome = e.target.closest("[data-outcome]");
+  if (outcome) { state.outcome = outcome.dataset.outcome; return renderRows(); }
+  if (e.target.closest("[data-csv-download]")) return downloadCsv();
+  if (e.target.closest(".lead-table a")) return;  // the source link opens on its own
+  if (e.target.closest(".pipe-move")) return;  // its change event moves the card
+  const del = e.target.closest("[data-del-pref]");
+  if (del) { await api("/api/preferences/delete", { id: del.dataset.delPref }); toast("Forgotten."); return load(); }
+  const brk = e.target.closest("[data-break]");
+  if (brk) { state.pipeBreak = brk.dataset.break; return renderRows(); }
+  const more = e.target.closest("[data-more]");
+  if (more) {
+    const id = more.dataset.more, open = state.pipeOpen || (state.pipeOpen = new Set());
+    if (!open.delete(id)) open.add(id);
+    return renderRows();
+  }
+  const card = e.target.closest("[data-pipe-key]");
+  if (card) return go("jobs", card.dataset.pipeKey);
+  const item = e.target.closest("[data-cal-key]");
+  if (item) return go(state.view, item.dataset.calKey);
+  const kind = e.target.closest("[data-cal-kind]");
+  if (kind) {
+    const k = kind.dataset.calKind;
+    if (!k) state.calKinds.clear();
+    else if (!state.calKinds.delete(k)) state.calKinds.add(k);
+    renderNav(); return renderRows();
+  }
+  const nav = e.target.closest("[data-cal-nav]");
+  if (nav) {
+    const step = Number(nav.dataset.calNav), [y, m] = state.calMonth.split("-").map(Number);
+    state.calMonth = step ? new Date(Date.UTC(y, m - 1 + step, 1)).toISOString().slice(0, 7) : today().slice(0, 7);
+    return renderRows();
+  }
+  const r = e.target.closest(".row, tr.row-link"); if (!r) return;
+  go(state.view, r.dataset.key);
+});
+$("find").addEventListener("click", async e => {
+  const b = e.currentTarget, kind = VIEWS[state.view].find, label = b.textContent;
+  b.disabled = true; b.textContent = kind === "postings" ? "Searching…" : "Searching news, X and LinkedIn… (a few minutes)";
+  try {
+    if (kind === "inbox") {
+      b.textContent = "Reading your inboxes…";
+      const r = await api("/api/pipeline/scan", {});
+      toast(r.added ? `${r.added} new email${r.added > 1 ? "s" : ""} in your pipeline.` : "Nothing new.");
+    } else if (kind === "check") {
+      b.textContent = "Reading 5 events' pages… (a minute or two)";
+      const r = await api("/api/opportunities/check", { limit: 5 });
+      const paid = r.checked.filter(o => TRAVEL.has(o.assessment.travel));
+      toast(`Checked ${r.checked.length}. ${r.picked.length ? `Picked for you: ${r.picked.map(o => o.title).join(", ")}. ` : ""}${paid.length ? "Travel paid: " + paid.map(o => o.title).join(", ") : "None of these pay for travel."}`);
+    } else if (kind === "feeds" || kind === "events") {
+      b.textContent = kind === "feeds" ? "Reading Devpost, MLH, confs.tech and ccfddl…" : "Searching Luma, Eventbrite, Meetup, LinkedIn and X… (a minute or two)";
+      const r = await api(kind === "feeds" ? "/api/opportunities/refresh" : "/api/opportunities/find-events", {});
+      toast(r.added.length ? `Added ${r.added.length} new.` : "Nothing new this time.");
+    } else if (kind === "rescore") {
+      b.textContent = "Checking every to-do lead...";
+      const r = await api("/api/rescore", {});
+      toast(`Checked ${r.checked} leads. ${r.skipped.length ? "Skipped by your rules: " + r.skipped.map(x => x.company).join(", ") : "None broke a skip rule."}`);
+    } else {
+      const r = kind === "postings"
+        ? await api("/api/find-more", { extra: 5 })
+        : await api("/api/find-startups", { stages: kind === "startups" ? ["early", "mid"] : [kind], count: 5, regions: state.region ? [state.region] : null });
+      toast(r.added.length ? `Added ${r.added.length}: ${r.added.map(x => x.company).join(", ")}` : "Nothing new found this time.");
+    }
+    await load();
+  } catch (err) { toast(err.message); }
+  finally { b.disabled = false; b.textContent = label; }
+});
+// Pick up what the daily run, inbox scans or another tab changed, without a page reload.
+$("refresh").addEventListener("click", async e => {
+  const b = e.currentTarget;
+  b.disabled = true; b.textContent = "Refreshing…";
+  try { await load(); toast("Up to date."); }
+  catch (err) { toast(err.message); }
+  finally { b.disabled = false; b.textContent = "↻ Refresh"; }
+});
+$("detail").addEventListener("click", async e => {
+  const o = (VIEWS[state.view].opp || VIEWS[state.view].cal) && state.opps.find(x => x.key === state.selected);
+  if (o) {
+    const b = e.target.closest("button"); if (!b) return;
+    try {
+      if (b.id === "close") go(state.view);
+      else if (b.dataset.ostatus) { await api("/api/opportunities/status", { key: o.key, status: b.dataset.ostatus }); toast(`Marked ${b.dataset.ostatus}.`); await load(); }
+      else if (b.id === "apply-now") {
+        b.disabled = true; b.textContent = "Filling in the form… (a few minutes)";
+        const a = (await api("/api/opportunities/apply", { key: o.key })).opportunity.application;
+        toast(a ? (a.status === "submitted" ? "✓ Applied. Proof is in the Application section." : `Not applied: ${a.detail}`) : "Nothing was tried.");
+        await load();
+      }
+      else if (b.id === "apply-retry") {
+        await api("/api/opportunities/apply/retry", { key: o.key }); toast("Reopened. Apply again when ready."); await load();
+      }
+      else if (b.id === "check") {
+        b.disabled = true; b.textContent = "Reading the event's pages… (up to a minute)";
+        await api("/api/opportunities/check", { key: o.key }); toast("Details ready."); await load();
+      }
+      else if (b.id === "plan") {
+        b.disabled = true; b.textContent = "Reading the call for papers… (a minute or two)";
+        await api("/api/opportunities/strategy", { key: o.key }); toast("Strategy ready."); await load();
+      }
+    } catch (err) { toast(err.message); await load().catch(() => {}); }
+    return;
+  }
+  const l = state.leads.find(x => x.key === state.selected); if (!l) return;
+  const b = e.target.closest("button"); if (!b) return;
+  try {
+    if (b.id === "close") go(state.view);
+    else if (b.dataset.status) {
+      // Show the new status now: finding more postings can take a minute, and until then the
+      // row would still be in its list with a live "Mark applied" button to click again.
+      l.status = b.dataset.status; renderNav(); renderRows(); renderDetail();
+      if (b.dataset.status === "applied") toast("Marked applied. Finding more postings…");
+      const r = await api("/api/status", { key: l.key, status: b.dataset.status });
+      toast(r.added.length ? `Marked ${b.dataset.status}. Added ${r.added.length} new posting(s).` : `Marked ${b.dataset.status}.`);
+      await load();
+    } else if (b.dataset.draft) {
+      b.disabled = true; b.textContent = "Writing…";
+      await api("/api/draft", { key: l.key }); toast("Drafts ready."); await load();
+    } else if (b.dataset.copy) {
+      await copyText(`Subject: ${$("f-subject").value}\n\n${$("f-body").value}`); toast("Copied.");
+    } else if (b.id === "prep") {
+      b.disabled = true; b.textContent = "Reading the application...";
+      await api("/api/application/prepare", { key: l.key }); toast("Answers ready. Review the ones marked Needs you."); await load();
+    } else if (b.id === "save-ans") {
+      const answers = [...document.querySelectorAll("[data-ans]")].map(t => ({ index: Number(t.dataset.ans), answer: t.value }));
+      b.disabled = true;
+      await api("/api/application/save", { key: l.key, answers }); toast("Saved. Personal answers will be reused next time."); await load();
+    } else if (b.id === "auto-app") {
+      b.disabled = true; b.textContent = "Submitting… this can take up to 3 minutes";
+      const app = (await api("/api/application/auto", { key: l.key })).lead.application;
+      toast(app.submission_status === "submitted" ? "✓ Submitted. Proof is in the Application section." : `Not submitted: ${app.submission_detail}`);
+      await load();
+      document.querySelector(".result")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    } else if (b.id === "retry-app") {
+      await api("/api/application/retry", { key: l.key }); toast("Reopened. You can submit it again."); await load();
+    } else if (b.id === "submit-app") {
+      b.disabled = true; b.textContent = "Checking and submitting...";
+      const result = await api("/api/application/submit", { key: l.key });
+      const app = result.lead.application;
+      toast(`Application ${app.submission_status}: ${app.submission_detail}`); await load();
+    } else if (b.dataset.copyA !== undefined) {
+      const t = document.querySelector(`[data-ans="${b.dataset.copyA}"]`);
+      await copyText(t ? t.value : ""); toast("Copied.");
+    } else if (b.dataset.copyLetter !== undefined) {
+      await copyText($("cover-letter").value); toast("Cover letter copied.");
+    } else if (b.id === "people") {
+      b.disabled = true; b.textContent = "Searching… (up to a minute)";
+      const n = (await api("/api/people", { key: l.key })).lead.people.length;
+      toast(n >= 3 ? `Found ${n} people.` : `Only ${n} with a source this time. Try again later.`); await load();
+    } else if (b.id === "network") {
+      b.disabled = true; b.textContent = "Searching LinkedIn…";
+      const net = (await api("/api/network", { key: l.key })).lead.network;
+      const second = net.filter(p => p.degree === 2).length;
+      toast(net.length ? `${second} 2nd degree and ${net.length - second} 3rd+ degree connections.` : "No 2nd or 3rd degree connections found."); await load();
+    } else if (b.dataset.person !== undefined) {
+      const p = l.people[Number(b.dataset.person)], li = $("f-li");
+      // The drafted note greets the main contact; greet this person instead.
+      if (li) await copyText(li.value.replace("Hi " + (l.contact_name.split(" ")[0] || "there"), "Hi " + p.name.split(" ")[0]));
+      window.open(linkedinUrl(l, p), "_blank", "noopener"); toast(li ? "Note copied. Paste it into the invitation." : "Write a draft to get a note to paste.");
+    } else if (b.id === "li-go") {
+      await copyText($("f-li").value); window.open(linkedinUrl(l), "_blank", "noopener"); toast("Note copied. Paste it into the invitation.");
+    } else if (b.id === "dm-go") {
+      await copyText($("f-dm").value); if (l.x_url) window.open(l.x_url, "_blank", "noopener"); toast("Message copied.");
+    } else if (b.id === "send") {
+      if (state.armed !== l.key) {
+        state.armed = l.key; b.textContent = "Click again to send"; b.classList.replace("primary", "danger");
+        setTimeout(() => { if (state.armed === l.key) { state.armed = null; b.textContent = "Send email"; b.classList.replace("danger", "primary"); } }, 5000);
+        return;
+      }
+      state.armed = null; b.disabled = true; b.textContent = "Sending…";
+      const verified = $("f-verified");
+      await api("/api/send", {
+        key: l.key, to: $("f-to").value, subject: $("f-subject").value, body: $("f-body").value,
+        attach_resume: $("f-attach").checked, confirm_unverified: verified ? verified.checked : false, resend: !!l.sent_at,
+      });
+      toast(`Sent to ${$("f-to").value}.`); await load();
+    }
+  } catch (err) { toast(err.message); await load().catch(() => {}); }
+});
+function chatLine(cls, html) {
+  const log = $("chat-log"); const d = document.createElement("div");
+  d.className = "msg " + cls; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+async function sendNote() {
+  const box = $("chat-in"), text = box.value.trim(); if (!text) return;
+  const btn = $("chat-send"); btn.disabled = true; box.value = "";
+  const lead = state.leads.find(x => x.key === state.selected);
+  chatLine("me", (lead ? `<b>${esc(lead.company)}:</b> ` : "") + esc(text));
+  try {
+    const r = await api("/api/note", { message: text, key: lead ? lead.key : null });
+    let extra = "";
+    if (r.status_changed) extra += ` Marked ${esc(r.status_changed)}.`;
+    if (r.learned.length) extra += ` <b>Learned:</b> ${r.learned.map(p => esc(p.rule)).join("; ")}.`;
+    chatLine("ai", esc(r.reply) + extra);
+    await load();
+  } catch (err) { chatLine("ai", "Couldn't save that: " + esc(err.message)); box.value = text; }
+  finally { btn.disabled = false; box.focus(); }
+}
+$("chat-send").addEventListener("click", sendNote);
+$("chat-in").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendNote(); } });
+// Ask: a chat that knows your profile, GitHub and the agent's data. History stays in this browser.
+const ASK_KEY = "ask-history";
+let askLog = [];
+try { askLog = JSON.parse(localStorage.getItem(ASK_KEY) || "[]"); } catch { askLog = []; }
+function saveAsk() { try { localStorage.setItem(ASK_KEY, JSON.stringify(askLog.slice(-40))); } catch {} }
+// Just enough Markdown for answers: links, bold, headings, bullets, line breaks.
+function md(text) {
+  return esc(text)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/^#{1,4} (.*)$/gm, "<b>$1</b>")
+    .replace(/^\s*[-*] (.*)$/gm, "• $1")
+    .replace(/\n/g, "<br>");
+}
+function askAbout() {
+  const o = state.opps.find(x => x.key === state.selected), l = state.leads.find(x => x.key === state.selected);
+  return o ? `About: ${o.title}` : l ? `About: ${l.company}` : "Your profile, GitHub and saved data";
+}
+function renderAsk(waiting) {
+  $("ask-ctx").textContent = askAbout();
+  $("ask-log").innerHTML = (askLog.length ? askLog.map(m => `<div class="ask-msg ${m.role === "user" ? "me" : "ai"}">${m.role === "user" ? esc(m.content).replace(/\n/g, "<br>") : md(m.content)}</div>`).join("")
+    : `<div class="ask-msg ai wait">Ask about your experience, projects and GitHub, or about anything the agent found. Open a conference first to ask "what could I give a talk on here?"</div>`)
+    + (waiting ? `<div class="ask-msg ai wait">Looking through your profile, GitHub and the web…</div>` : "");
+  $("ask-log").scrollTop = $("ask-log").scrollHeight;
+}
+async function sendAsk() {
+  const box = $("ask-in"), text = box.value.trim(); if (!text) return;
+  askLog.push({ role: "user", content: text }); box.value = ""; $("ask-send").disabled = true; renderAsk(true);
+  try {
+    const r = await api("/api/chat", { messages: askLog.slice(-16), key: state.selected });
+    askLog.push({ role: "assistant", content: r.reply });
+  } catch (err) { askLog.pop(); box.value = text; toast(err.message); }
+  finally { saveAsk(); $("ask-send").disabled = false; renderAsk(false); box.focus(); }
+}
+$("ask-open").addEventListener("click", () => { $("ask").classList.add("open"); $("ask-open").style.display = "none"; renderAsk(false); $("ask-in").focus(); });
+$("ask-close").addEventListener("click", () => { $("ask").classList.remove("open"); $("ask-open").style.display = ""; });
+$("ask-clear").addEventListener("click", () => { askLog = []; saveAsk(); renderAsk(false); });
+$("ask-send").addEventListener("click", sendAsk);
+$("ask-in").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAsk(); } });
+
+$("menu-toggle").addEventListener("click", () => {
+  if (phone()) document.body.classList.toggle("menu-open"); else { shell.nav = !shell.nav; saveShell(); }
+  applyShell();
+});
+$("detail-toggle").addEventListener("click", () => { shell.aside = !shell.aside; saveShell(); applyShell(); });
+$("nav").addEventListener("click", e => {
+  const s = e.target.closest("[data-section]"); if (!s) return;
+  const name = s.dataset.section;
+  if (!shell.sections.delete(name)) shell.sections.add(name);
+  saveShell(); renderNav();
+});
+$("tabs").addEventListener("click", e => { if (e.target.closest("#tab-more")) document.body.classList.toggle("menu-open"); });
+{
+  const first = parseRoute(); state.view = first.view; state.selected = first.key;
+  $("view-title").textContent = VIEWS[first.view].title;  // right page from the first paint
+  $("rows").innerHTML = `<div class="empty">Loading…</div>`;
+}
+load().catch(err => $("rows").innerHTML = `<div class="empty">Could not load: ${esc(err.message)}</div>`);
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# Runs the dashboard. Copy .env.example to .env and profile.example.toml to profile.toml,
+# and put your resume at data/resume.pdf. The dashboard sends email as you: publish it only on
+# localhost (the default) or a private address such as your Tailscale IP (BIND_IP in .env).
+services:
+  dashboard:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      RESUME_PATH: /app/data/resume.pdf
+      PROFILE_PATH: /app/profile.toml
+      CANDIDATE_CONTEXT_PATH: /app/data/candidate_context.md
+      DASHBOARD_ALLOWED_HOSTS: '["${BIND_IP:-127.0.0.1}", "localhost"]'
+      DISCORD_CDP_URL: ${DISCORD_CDP_URL:-}
+    volumes:
+      - ./data:/app/data
+      - ./profile.toml:/app/profile.toml:ro
+    ports:
+      - "${BIND_IP:-127.0.0.1}:8765:8765"
+
+  # Optional browser for the Discord job channel: docker compose --profile discord up -d
+  # and set DISCORD_CDP_URL=http://172.31.58.10:9223 in .env. Create browser-profile/ first.
+  browser:
+    profiles: [discord]
+    build: browser
+    restart: unless-stopped
+    user: "${SERVER_USER:-1000:1000}"
+    mem_limit: 2g
+    volumes:
+      - ./browser-profile:/profile
+    ports:
+      - "${BIND_IP:-127.0.0.1}:6081:6080"  # whoever opens this is using your Discord session
+    networks:
+      default:
+        ipv4_address: 172.31.58.10
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.58.0/24
