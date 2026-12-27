@@ -16,7 +16,7 @@ It scores each lead against your resume, drafts and sends outreach, follows up, 
 ![Inbox tracking: read-only](https://img.shields.io/badge/inbox_tracking-read--only-0078D4?style=flat-square)
 ![Local-first](https://img.shields.io/badge/local--first-1f4d35?style=flat-square)
 
-[What it does](#what-it-does) · [Read this first](#read-this-first) · [Set it up](#set-it-up) · [Use it](#use-it) · [How it works](#how-it-works) · [Full guide](#more)
+[What it does](#what-it-does) · [Read this first](#read-this-first) · [Set it up](#set-it-up) · [Use it](#use-it) · [Gmail](#connect-gmail-and-send-automatically) · [How it works](#how-it-works) · [Full guide](#more)
 
 <img src="docs/images/demo.gif" width="880" alt="Opening a startup to see its fit score and email draft, then prepared application answers and learned rules">
 
@@ -109,9 +109,61 @@ uv run internship-agent leads scrape-jobs
 
 **3. Send by hand.** **Send email** asks you to confirm with a second click. This needs Gmail connected.
 
-**4. Connect Gmail (optional).** Turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords), and set `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` in `.env`.
+**4. Let it send for you (optional).** See the next section.
 
-**5. Automate (optional).** The timers in `systemd/` run the daily searches, email batches and follow-ups. They expect the folder at `~/projects/intern-agent`. Read [what each one sends](docs/GUIDE.md#automatic-emails-and-follow-ups) before enabling it. Without `--send`, the send commands only list who would be emailed.
+## Connect Gmail and send automatically
+
+The agent sends through your own Gmail using an **app password**: a 16-character password that Google issues for one app. Your normal password is never used, and you can revoke it at any time.
+
+**1. Create the app password.** Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification), then open [App passwords](https://myaccount.google.com/apppasswords), name it `intern-agent` and copy the code. Work and school accounts may not allow this.
+
+**2. Add it to `.env`** and restart:
+
+```sh
+GMAIL_ADDRESS=you@gmail.com
+GMAIL_APP_PASSWORD=abcdefghijklmnop
+# optional second account for cold outreach, so bounces stay out of your main inbox
+OUTREACH_GMAIL_ADDRESS=
+OUTREACH_GMAIL_APP_PASSWORD=
+# add this line only if you want automatic follow-ups
+FOLLOWUPS_ENABLED=true
+```
+
+```sh
+docker compose up -d
+```
+
+Now **Send email** works in the dashboard, one email at a time.
+
+**3. Preview a batch.** Without `--send` it only lists who would be emailed:
+
+```sh
+docker compose exec dashboard /app/.venv/bin/internship-agent leads guess-send --limit 20
+```
+
+**4. Turn on automatic sending.** On a Linux server, with the folder at `~/projects/intern-agent` (clone with `git clone https://github.com/aaravhmodi/agent-intern ~/projects/intern-agent`):
+
+```sh
+mkdir -p ~/.config/systemd/user && cp systemd/*.service systemd/*.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+loginctl enable-linger "$USER"      # keeps timers running after you log out
+systemctl --user enable --now internship-inbox-check.timer      # records replies and bounces
+systemctl --user enable --now internship-email-batch-toronto.timer
+systemctl --user enable --now internship-followups.timer
+```
+
+Enable only the batches you want: `europe`, `toronto`, `new-york`, `sf` or `others`. The times are Toronto time; edit the `.timer` files to change them.
+
+### What it then does
+
+| | What happens |
+| --- | --- |
+| **First email** | Each batch sends up to 20 emails to leads never emailed before; all five together send up to 100 a day. Addresses without a published email are **guessed** from name formats, so some will bounce and be retried. |
+| **Who is skipped** | Anyone already emailed by a batch, and any company where someone replied. |
+| **Follow-ups** | After 5 days with no reply, in the same thread, at most twice, with fixed wording. Never after a reply or bounce. |
+| **Replies** | Recorded in the job pipeline. The agent never answers: from the first reply on, it is up to you. |
+
+**To stop**, run `systemctl --user disable --now <name>.timer` for each timer you enabled, and remove `FOLLOWUPS_ENABLED=true`. Gmail limits how much you can send, and cold email in bulk can get an account restricted, so start with one batch.
 
 ## How it works
 
