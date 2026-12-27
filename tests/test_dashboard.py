@@ -49,7 +49,7 @@ def test_health_says_busy_while_a_long_job_runs(client: TestClient, tmp_path: Pa
 def test_index_serves_html(client: TestClient) -> None:
     response = client.get("/")
     assert response.status_code == 200
-    assert "Winter 2027 Search" in response.text
+    assert "Internship Search" in response.text
     assert 'href="/dashboard.css"' in response.text
     css = client.get("/dashboard.css")
     assert css.status_code == 200

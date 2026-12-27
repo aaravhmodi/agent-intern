@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Winter 2027 Search</title>
+<title>Internship Search</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="48x48" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,16 +13,18 @@
 <body>
 <header id="topbar">
   <button class="bar-btn" id="menu-toggle" aria-label="Collapse the menu" aria-expanded="true" aria-controls="nav">☰</button>
-  <a class="bar-brand" href="#/home"><span class="brand-mark">W.</span><span class="bar-title">Winter 2027</span></a>
+  <a class="bar-brand" href="#/home"><span class="brand-mark">I.</span><span class="bar-title">Internship Search</span></a>
   <div class="crumbs" id="crumbs" role="navigation" aria-label="You are here"></div>
   <span class="spacer"></span>
+  <button class="btn" id="search-open" type="button">What I'm looking for</button>
+  <button class="btn primary" id="outreach-open" type="button">✉ Send startup emails</button>
   <button class="bar-btn wide" id="detail-toggle" aria-label="Collapse the details panel" aria-expanded="true" aria-controls="aside">Details</button>
 </header>
 <div class="app">
   <nav id="nav" aria-label="Workspace views"></nav>
   <div class="list">
     <div class="list-head">
-      <div class="header-top"><span class="eyebrow">The search / Winter 2027</span><span class="header-actions"><span class="edition eyebrow">Opportunity desk</span><button class="btn" id="refresh" title="Reload leads, events, calendar and pipeline">↻ Refresh</button></span></div>
+      <div class="header-top"><span class="eyebrow">The search / <span class="search-term"></span></span><span class="header-actions"><span class="edition eyebrow">Opportunity desk</span><button class="btn" id="refresh" title="Reload leads, events, calendar and pipeline">↻ Refresh</button></span></div>
       <div class="view-heading"><h1 id="view-title">Startups</h1><span class="count" id="view-count"></span></div>
       <p class="view-description" id="view-description">A focused view of your opportunities.</p>
       <div class="toolbar">
@@ -73,6 +75,47 @@
   <div class="ask-log" id="ask-log" aria-live="polite"></div>
   <div class="ask-row"><textarea id="ask-in" placeholder="What could I give a talk on for this conference?" maxlength="4000" aria-label="Your question"></textarea><button class="btn primary" id="ask-send">Send</button></div>
 </div>
+<dialog id="search" aria-labelledby="search-title">
+  <form id="search-form">
+    <h2 id="search-title">What I'm looking for</h2>
+    <fieldset id="search-fields"><legend>Fields</legend>
+      <label><input type="checkbox" name="fields" value="software"> Software</label>
+      <label><input type="checkbox" name="fields" value="hardware"> Hardware</label>
+      <label><input type="checkbox" name="fields" value="electrical"> Electrical</label>
+    </fieldset>
+    <label>Term <input name="term" required minlength="3" maxlength="40" placeholder="Summer 2027"></label>
+    <label>Months <input name="months" maxlength="40" placeholder="May-August"></label>
+    <label>Role <input name="role" required minlength="2" maxlength="60" placeholder="data science"></label>
+    <label>Anything else <textarea name="details" rows="6" maxlength="1500" placeholder="Industries, tech, company size, places, what to avoid. For example: climate or health startups, Python, Toronto or remote, no crypto."></textarea></label>
+    <p class="hint">Used for new searches, scores, drafts and emails. To re-score leads you already have, use "Re-check to-do leads".</p>
+    <div class="outreach-actions"><button class="btn" id="search-close" type="button">Close</button><button class="btn primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+<dialog id="outreach" aria-labelledby="outreach-title">
+  <h2 id="outreach-title">Send startup emails</h2>
+  <form id="outreach-filters">
+    <fieldset><legend>Stage</legend>
+      <label><input type="checkbox" name="stages" value="early" checked> Early (pre-seed, seed)</label>
+      <label><input type="checkbox" name="stages" value="mid" checked> Mid (Series A-D)</label>
+    </fieldset>
+    <fieldset><legend>Region</legend>
+      <label><input type="checkbox" name="regions" value="canada"> Canada</label>
+      <label><input type="checkbox" name="regions" value="usa"> USA</label>
+      <label><input type="checkbox" name="regions" value="europe"> Europe</label>
+    </fieldset>
+    <label>Minimum fit <select name="min_fit"><option value="0">Any</option><option value="50">50+</option><option value="70">70+</option><option value="85">85+</option></select></label>
+    <label>Up to <select name="limit"><option>5</option><option>10</option><option selected>20</option></select> emails</label>
+    <label><input type="checkbox" name="published_only"> Published addresses only (no guesses)</label>
+  </form>
+  <p class="hint" id="outreach-note" role="status"></p>
+  <div id="outreach-list"></div>
+  <div class="outreach-actions">
+    <button class="btn" id="outreach-close" type="button">Close</button>
+    <button class="btn" id="outreach-back" type="button" hidden>Back</button>
+    <button class="btn primary" id="outreach-next" type="button" disabled>Review emails</button>
+    <button class="btn danger" id="outreach-send" type="button" hidden>Send</button>
+  </div>
+</dialog>
 <script>
 const DONE = new Set(["applied", "contacted", "skipped"]);
 const VIEWS = {
@@ -102,7 +145,7 @@ const VIEWS = {
 const PLANNED = new Set(["interested", "registered", "submitted"]);
 const TRAVEL = new Set(["covered", "partial"]);
 const FIND_LABEL = { startups: "Search for startups", early: "Search early-stage", mid: "Search mid-stage", postings: "Find more postings", rescore: "Re-check to-do leads", feeds: "Refresh feeds", events: "Search for events", check: "Check 5 more events", inbox: "Check inboxes now" };
-let state = { leads: [], opps: [], cal: [], pipe: { cards: [], inboxes: [] }, calMonth: new Date().toISOString().slice(0, 7), calAll: false, calKinds: new Set(), view: "startups", q: "", selected: null, sender: null, armed: null, prefs: [], region: "", due: "", posted: "", where: "" };
+let state = { search: { fields: ["software"], term: "", months: "", role: "", details: "" }, leads: [], opps: [], cal: [], pipe: { cards: [], inboxes: [] }, calMonth: new Date().toISOString().slice(0, 7), calAll: false, calKinds: new Set(), view: "startups", q: "", selected: null, sender: null, armed: null, prefs: [], region: "", due: "", posted: "", where: "" };
 
 function dueOk(l) {
   if (!state.due) return true;
@@ -672,7 +715,7 @@ function renderHome() {
     ["today", "Today", "What needs you now, with a link to each thing."],
     ["jobs", "Job pipeline", "Replies, bounces and interviews from both inboxes, as charts and a board."],
     ["startups", "Startups", "Recently funded teams, scored against your resume."],
-    ["big", "Big companies", "Open Winter 2027 postings."],
+    ["big", "Big companies", `Open ${state.search.term} postings.`],
     ["hackathons", "Hackathons", "Devpost and MLH, checked for travel, sponsors and fit."],
     ["conferences", "Tech conferences", "Talk deadlines and events worth a trip."],
     ["research", "Research venues", "Student tracks, posters and papers, with a plan."],
@@ -681,7 +724,7 @@ function renderHome() {
   const recent = state.pipe.cards.flatMap(c => c.emails.slice(0, 1).map(e => ({ ...e, key: c.key, company: c.company }))).sort((a, b) => b.received_at.localeCompare(a.received_at)).slice(0, 6);
   const p = state.pipe;
   $("rows").innerHTML = `<div class="home">
-    <div class="hero"><div class="eyebrow">Winter 2027</div><h2>${greet}.</h2><p>${esc(said)}.</p>
+    <div class="hero"><div class="eyebrow">${esc(state.search.term)} · ${esc(state.search.role)}</div><h2>${greet}.</h2><p>${esc(said)}.</p>
       <div class="hero-links"><a class="btn primary" href="#/today">What needs me</a><a class="btn" href="#/jobs">Job pipeline</a><a class="btn" href="#/picked">Picked hackathons</a></div></div>
     <h3 class="home-h">Internship agent</h3>
     <div class="tiles">${[["Leads tracked", state.leads.length, `${state.leads.filter(l => l.status === "contacted").length} contacted`], ["Emailed", tile("Emailed"), "outreach sent"], ["Replies", tile("Replies"), "from people"], ["Applied", tile("Applied"), "applications"]].map(([l, v, s]) => vizTile({ label: l, value: v, sub: s })).join("")}</div>
@@ -1301,6 +1344,113 @@ $("tabs").addEventListener("click", e => { if (e.target.closest("#tab-more")) do
   $("rows").innerHTML = `<div class="empty">Loading…</div>`;
 }
 load().catch(err => $("rows").innerHTML = `<div class="empty">Could not load: ${esc(err.message)}</div>`);
+
+// Send a batch of first emails on demand: filter, choose, read each email, then confirm.
+let outreach = { recipients: [], query: null };
+const plural = n => `${n} email${n === 1 ? "" : "s"}`;
+const outreachPicked = () => [...$("outreach-list").querySelectorAll("input:checked")].map(i => i.value);
+function outreachQuery() {
+  const f = new FormData($("outreach-filters"));
+  return { limit: Number(f.get("limit")), filters: { stages: f.getAll("stages"), regions: f.getAll("regions"), min_fit: Number(f.get("min_fit")), published_only: f.has("published_only") } };
+}
+function outreachStep(step) {  // "choose", "review" or "sending"
+  $("outreach-filters").hidden = step !== "choose";
+  $("outreach-next").hidden = step !== "choose";
+  $("outreach-back").hidden = $("outreach-send").hidden = step !== "review";
+}
+function outreachCount() {
+  const n = outreachPicked().length;
+  $("outreach-next").disabled = !n; $("outreach-next").textContent = n ? `Review ${plural(n)}` : "Review emails";
+}
+function outreachChoose(ticked) {
+  const { recipients, info } = outreach;
+  outreachStep("choose");
+  $("outreach-note").textContent = !recipients.length ? "Nobody matches. Loosen the filters, or search for startups first."
+    : `${recipients.length} match, best fit first. Untick anyone to leave them out. ${info.left_today} more can be sent today.`;
+  $("outreach-list").innerHTML = recipients.map(r => {
+    const facts = [r.stage, r.region, r.fit === null ? "not scored" : `fit ${r.fit}`, r.raised ? `raised $${(r.raised / 1e6).toFixed(1)}M` : ""].filter(Boolean).join(" · ");
+    return `<label><input type="checkbox" value="${esc(r.address)}" ${!ticked || ticked.has(r.address) ? "checked" : ""}> <b>${esc(r.company)}</b> <span class="hint">${esc(facts)}</span><br>${esc(r.name)} · ${esc(r.address)}${r.guessed ? " <em>(guessed, may bounce)</em>" : ""}${r.about ? `<br><span class="hint">${esc(r.about)}</span>` : ""}</label>`;
+  }).join("");
+  outreachCount();
+}
+function outreachReview() {
+  const picked = new Set(outreachPicked()), { info } = outreach;
+  outreach.ticked = picked;
+  const chosen = outreach.recipients.filter(r => picked.has(r.address));
+  outreachStep("review");
+  $("outreach-note").textContent = info.missing.length ? "You can read these, but not send yet. " + info.missing.join(" ")
+    : `Confirm: ${plural(chosen.length)} from ${info.sender}, with ${info.resume} attached. Sending cannot be undone.`;
+  $("outreach-list").innerHTML = chosen.map((r, i) => `<details ${i ? "" : "open"}><summary><b>${esc(r.company)}</b> · ${esc(r.address)}</summary><pre>To: ${esc(r.address)}\nSubject: ${esc(info.subject)}\n\n${esc(r.body)}</pre></details>`).join("");
+  $("outreach-send").textContent = `Confirm and send ${plural(chosen.length)}`;
+  $("outreach-send").disabled = !!info.missing.length;
+}
+async function outreachLoad() {
+  const query = outreachQuery();
+  $("outreach-list").innerHTML = ""; $("outreach-note").textContent = "Working out who matches…"; $("outreach-next").disabled = true;
+  if (!query.filters.stages.length) { $("outreach-note").textContent = "Pick at least one stage."; return; }
+  const info = await api("/api/outreach/preview", query);
+  if (JSON.stringify(query) !== JSON.stringify(outreachQuery())) return;  // the filters moved on
+  outreach = { recipients: info.recipients, info, query };
+  outreachChoose();
+}
+async function outreachWatch() {
+  const s = await api("/api/outreach/status");
+  outreachStep("sending"); $("outreach-list").innerHTML = "";
+  $("outreach-note").textContent = s.running
+    ? `Sending ${plural(s.total)}, about 20 seconds apart. You can close this; it keeps going.`
+    : `Done: ${s.sent} of ${s.total} sent.${s.failed.length ? " " + s.failed.join(" ") : ""}`;
+  if (s.running) setTimeout(() => outreachWatch().catch(err => toast(err.message)), 3000);
+  else await load();
+}
+const outreachError = err => { $("outreach-note").textContent = err.message; };
+$("outreach-open").addEventListener("click", async () => {
+  outreachStep("choose"); $("outreach").showModal();
+  try {
+    if ((await api("/api/outreach/status")).running) await outreachWatch(); else await outreachLoad();
+  } catch (err) { outreachError(err); }
+});
+$("outreach-filters").addEventListener("change", () => outreachLoad().catch(outreachError));
+$("outreach-list").addEventListener("change", outreachCount);
+$("outreach-next").addEventListener("click", outreachReview);
+$("outreach-back").addEventListener("click", () => outreachChoose(outreach.ticked));
+$("outreach-close").addEventListener("click", () => $("outreach").close());
+$("outreach-send").addEventListener("click", async () => {
+  $("outreach-send").disabled = true;
+  try { await api("/api/outreach/send", { addresses: [...outreach.ticked], ...outreach.query }); await outreachWatch(); }
+  catch (err) { outreachError(err); }
+});
+
+// What you are looking for: shown in the headings, saved on the server.
+function showSearch(search) {
+  state.search = search;
+  document.querySelectorAll(".search-term").forEach(e => e.textContent = search.term);
+  document.title = `${search.term} internship search`;
+}
+$("search-open").addEventListener("click", () => {
+  for (const [name, value] of Object.entries(state.search)) if (name !== "fields") $("search-form").elements[name].value = value;
+  document.querySelectorAll('#search-fields input').forEach(box => box.checked = state.search.fields.includes(box.value));
+  $("search").showModal();
+});
+// Ticking fields fills in the role, unless you have written your own.
+const roleFor = fields => `${fields.join(" and ")} engineering`;
+let autoRole = "";
+$("search-open").addEventListener("click", () => autoRole = roleFor(state.search.fields));
+$("search-fields").addEventListener("change", () => {
+  const role = $("search-form").elements.role;
+  const fields = [...document.querySelectorAll('#search-fields input:checked')].map(box => box.value);
+  if (fields.length && role.value === autoRole) role.value = autoRole = roleFor(fields);
+});
+$("search-close").addEventListener("click", () => $("search").close());
+$("search-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    const form = new FormData(e.target), fields = form.getAll("fields");
+    if (!fields.length) return toast("Pick at least one field.");
+    showSearch(await api("/api/search", { ...Object.fromEntries(form), fields }));
+    $("search").close(); toast("Saved."); await load();
+  } catch (err) { toast(err.message); }
+});
+api("/api/search").then(search => { showSearch(search); return load(); }).catch(err => toast(err.message));
 </script>
 </body>
 </html>

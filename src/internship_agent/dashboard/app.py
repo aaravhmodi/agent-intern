@@ -12,7 +12,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
-from internship_agent import agenda, batches, chat, db, pipeline
+from internship_agent import agenda, batches, chat, db, outreach_now, pipeline
+from internship_agent import search as looking
 from internship_agent.ai import draft_outreach
 from internship_agent.applications.browser import screenshot_path
 from internship_agent.config import get_settings
@@ -344,6 +345,48 @@ def followups(request: FollowupsRequest) -> dict[str, Any]:
     except (MailboxError, MailError) as exc:
         raise HTTPException(503, str(exc)) from exc
     return {"enabled": settings.followups_enabled, **report.model_dump(mode="json")}
+
+
+@app.get("/api/search")
+def get_search() -> looking.Search:
+    return looking.load()
+
+
+@app.post("/api/search")
+def set_search(search: looking.Search) -> looking.Search:
+    """Save what you are looking for. Later searches, scores, drafts and emails use it."""
+    return looking.save(search)
+
+
+class OutreachRequest(BaseModel):
+    filters: outreach_now.Filters = outreach_now.Filters()
+    limit: int = Field(20, ge=1, le=50)
+
+
+class OutreachSend(OutreachRequest):
+    addresses: list[str]
+
+
+@app.post("/api/outreach/preview")
+def outreach_preview(request: OutreachRequest) -> dict[str, Any]:
+    """Who "Send startup emails" would write to, and each email. Sends and saves nothing."""
+    return outreach_now.preview(get_settings(), request.limit, request.filters)
+
+
+@app.post("/api/outreach/send")
+def outreach_send(request: OutreachSend) -> dict[str, Any]:
+    """Send the reviewed batch. Only reachable from an explicit click in the dashboard."""
+    try:
+        return outreach_now.start(
+            get_settings(), request.addresses, request.limit, request.filters
+        )
+    except outreach_now.NotReady as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/outreach/status")
+def outreach_status() -> dict[str, Any]:
+    return outreach_now.status()
 
 
 class ChatRequest(BaseModel):

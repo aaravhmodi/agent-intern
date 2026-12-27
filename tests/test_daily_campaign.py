@@ -158,7 +158,7 @@ def test_scrape_stores_every_matching_non_workday_posting(monkeypatch) -> None:
     monkeypatch.setattr(workflows.simplify, "fetch", lambda: "")
     monkeypatch.setattr(workflows, "feed_postings", lambda *_: [])
     monkeypatch.setattr(workflows.simplify, "parse", lambda _: [])
-    monkeypatch.setattr(workflows.simplify, "matching", lambda _, regions: candidates)
+    monkeypatch.setattr(workflows.simplify, "matching", lambda _, regions, term: candidates)
     monkeypatch.setattr(workflows.big_companies, "postings", lambda *_: [])
     monkeypatch.setattr(workflows.gallery, "postings", lambda *_: [])
     monkeypatch.setattr(workflows.github_lists, "postings", lambda *_: [])

@@ -16,10 +16,11 @@ from typing import Any, Literal
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
-from internship_agent.profile import fill
+from internship_agent import search as looking
 from internship_agent.config import Settings
 from internship_agent.leads.store import open_lead_store
 from internship_agent.opportunities.store import OpportunityStore
+from internship_agent.profile import fill
 from internship_agent.sources.posting_text import html_to_text
 
 PROFILE_TTL = timedelta(days=1)
@@ -312,7 +313,7 @@ def answer(
         selected=selected_context(settings, key),
         profile=profile(settings, resume),
     )
-    conversation: list[Any] = [{"role": "system", "content": system}]
+    conversation: list[Any] = [{"role": "system", "content": looking.with_details(system)}]
     conversation += [m.model_dump() for m in messages[-16:]]
     for _ in range(MAX_TOOL_ROUNDS):
         response = client.responses.create(

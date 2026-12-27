@@ -7,6 +7,7 @@ from html.parser import HTMLParser
 
 from pydantic import BaseModel
 
+from internship_agent import search
 from internship_agent.leads.schemas import Lead, LeadKind, Region
 from internship_agent.leads.store import normalize_url
 from internship_agent.sources.regions import region_from_text, regions_of
@@ -137,6 +138,46 @@ def is_software_role(role: str) -> bool:
     )
 
 
+# What a title has to say to count for the other fields.
+_FIELD_ROLES = {
+    "hardware": r"hardware|\basic\b|\bfpga\b|\brtl\b|verilog|\bchip\b|silicon|\bpcb\b|embedded|"
+    r"firmware|\bvlsi\b|design verification|digital design|analog",
+    "electrical": r"electrical|electronic|power (?:electronics|systems|engineer)|circuit|analog|"
+    r"\brf\b|signal integrity|controls? engineer|mechatronic|avionics|\bpcb\b|embedded",
+}
+_NOT_ENGINEERING = re.compile(r"marketing|sales|accounting|audit|recruit", re.I)
+_SECTIONS = {
+    "software": SWE_SECTIONS,
+    "hardware": ("Hardware Engineering",),
+    "electrical": ("Hardware Engineering",),
+}
+
+
+def is_wanted_role(role: str) -> bool:
+    """A role in one of the fields you picked in the dashboard."""
+    for field in search.load().fields:
+        if field == "software":
+            if is_software_role(role):
+                return True
+        elif (
+            re.search(_FIELD_ROLES[field], role, re.I)
+            and not _NOT_ENGINEERING.search(role)
+            and not _OTHER_SCHOOL.search(role)
+        ):
+            return True
+    return False
+
+
+def _listed_as_wanted(posting: "Posting") -> bool:
+    """The list's own Hardware section counts, whatever the title says."""
+    return bool(
+        "Hardware" in posting.section
+        and {"hardware", "electrical"} & set(search.load().fields)
+        and not _NOT_ENGINEERING.search(posting.role)
+        and not _OTHER_SCHOOL.search(posting.role)
+    )
+
+
 def cap_per_company[T: ("Posting", Lead)](postings: list[T], per_company: int) -> list[T]:
     """Keep at most `per_company` postings per company, preserving order."""
     seen: dict[str, int] = {}
@@ -154,22 +195,23 @@ def matching(
     locations: tuple[str, ...] = DEFAULT_LOCATIONS,
     regions: set[Region] | None = None,
 ) -> list[Posting]:
-    """Open postings for the term, in SWE/AI sections and preferred places, newest first.
+    """Open postings for the term, in your fields and preferred places, newest first.
 
     A posting matches if its location names one of `locations` or falls in one of `regions`.
     """
+    sections = {name for field in search.load().fields for name in _SECTIONS[field]}
     found = [
         p
         for p in postings
         if term in p.terms
         and not p.closed
-        and any(s in p.section for s in SWE_SECTIONS)
+        and any(s in p.section for s in sections)
         and (
             any(loc in p.location for loc in locations)
             or bool(regions and regions_of(p.location) & regions)
         )
         and not any(marker in p.role for marker in EXCLUDED_MARKERS)
-        and is_software_role(p.role)
+        and (is_wanted_role(p.role) or _listed_as_wanted(p))
     ]
     return cap_per_company(sorted(found, key=lambda p: p.age_days), per_company=3)
 

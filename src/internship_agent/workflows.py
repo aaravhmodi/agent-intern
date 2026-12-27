@@ -16,8 +16,8 @@ from zoneinfo import ZoneInfo
 
 from openai import OpenAI
 
-from internship_agent.profile import PROFILE, fill
 from internship_agent import db, mailer, notify
+from internship_agent import search as looking
 from internship_agent.ai import (
     STATUS_FROM_NOTE,
     TEAM_CONTACTS,
@@ -70,6 +70,7 @@ from internship_agent.leads.schemas import (
 from internship_agent.leads.segments import effective_segment
 from internship_agent.leads.sending import check_outreach_text, check_send
 from internship_agent.leads.store import LeadStore, PostgresLeadStore, merge, open_lead_store
+from internship_agent.profile import PROFILE, fill
 from internship_agent.resume import load_resume_text
 from internship_agent.sources import (
     big_companies,
@@ -237,7 +238,9 @@ def find_more_postings(settings: Settings, target_open: int) -> list[Lead]:
     """Top up open postings from the public SimplifyJobs list and score the new ones."""
     store = lead_store(settings)
     regions = {Region(r) for r in settings.search_regions}
-    postings = simplify.matching(simplify.parse(simplify.fetch()), regions=regions)
+    postings = simplify.matching(
+        simplify.parse(simplify.fetch()), regions=regions, term=looking.load().term
+    )
     candidates = [simplify.to_lead(p) for p in postings]
     leads, added = refill(store.load(), candidates, target_open)
     store.save(leads)
@@ -598,6 +601,15 @@ OUTREACH_BODY = (
     "Hi {first},\n\n" + _PITCH + "\n\nCould we do a 15-minute call so I can learn more about "
     "{company} and any opportunities for a Winter 2027 (Jan-Apr) internship?" + _SIGN_OFF
 )
+
+
+def outreach_body() -> str:
+    """The fixed cold email for what you are looking for. Your own pitch is left as written."""
+    ask = looking.tailor(
+        "\n\nCould we do a 15-minute call so I can learn more about "
+    "{company} and any opportunities for a Winter 2027 (Jan-Apr) internship?"
+    )
+    return "Hi {first},\n\n" + _PITCH + ask + _SIGN_OFF
 # Starts the note left on a CEO's lead once their company was searched for a team.
 TEAM_SEARCHED = "Searched for a recruiter and a senior engineer"
 
@@ -934,6 +946,8 @@ def guess_and_send(
     retries: bool = False,
     area: str | None = None,
     per_company: int = 1,
+    only: set[str] | None = None,
+    where: Callable[[Lead], bool] | None = None,
     log: Callable[[str], None] = lambda _: None,
     pause_seconds: float = 20,
 ) -> list[tuple[Lead, str]]:
@@ -956,7 +970,11 @@ def guess_and_send(
     log("Delivered/bounced so far: " + ", ".join(f"{f} {d}/{b}" for f, (d, b) in counts.items()))
     rng = random.Random(date.today().toordinal())  # same picks for a dry run and its send
     wanted = sorted(
-        (lead for lead in leads if patterns.wants_email(lead, retries)),
+        (
+            lead
+            for lead in leads
+            if patterns.wants_email(lead, retries) and (where is None or where(lead))
+        ),
         key=lambda lead: lead.fit.score if lead.fit else 0,
         reverse=True,
     )
@@ -985,6 +1003,8 @@ def guess_and_send(
             domains[domain] += 1
             emailed.add(address)
             picked.append((lead, address))
+    if only is not None:  # send just what was approved
+        picked = [(lead, address) for lead, address in picked if address in only]
     for lead, address in list(picked):
         role = patterns.role_of(lead)
         bounced = patterns.bounced_addresses(lead)
@@ -1005,8 +1025,8 @@ def guess_and_send(
                 settings,
                 lead.key,
                 address,
-                OUTREACH_SUBJECT,
-                OUTREACH_BODY.format(first=first, company=lead.company),
+                looking.tailor(OUTREACH_SUBJECT),
+                outreach_body().format(first=first, company=lead.company),
                 attach_resume=True,
                 confirm_unverified=True,  # every address here is a guess, by design
                 resend=True,
@@ -1025,6 +1045,8 @@ def inbox_send(
     *,
     send: bool = False,
     area: str | None = None,
+    only: set[str] | None = None,
+    where: Callable[[Lead], bool] | None = None,
     log: Callable[[str], None] = lambda _: None,
     pause_seconds: float = 20,
 ) -> list[Lead]:
@@ -1045,7 +1067,7 @@ def inbox_send(
             continue
         if area and not in_area(lead, area):
             continue
-        if lead.company not in done:
+        if lead.company not in done and (where is None or where(lead)):
             best.setdefault(lead.company, lead)
     ranked = sorted(
         best.values(),
@@ -1056,6 +1078,8 @@ def inbox_send(
     )
     if area == "others":
         ranked = spread(ranked)
+    if only is not None:
+        ranked = [lead for lead in ranked if lead.company_email in only]
     picked: list[Lead] = []
     for source in ranked[:limit]:
         inbox = Lead(
@@ -1089,8 +1113,8 @@ def inbox_send(
                 settings,
                 inbox.key,
                 inbox.email,
-                OUTREACH_SUBJECT,
-                OUTREACH_BODY.format(first=f"{inbox.company} team", company=inbox.company),
+                looking.tailor(OUTREACH_SUBJECT),
+                outreach_body().format(first=f"{inbox.company} team", company=inbox.company),
                 attach_resume=True,
                 confirm_unverified=False,  # published on their site, not a guess
             )
@@ -1128,6 +1152,8 @@ def _retryable_block(application: ApplicationPrep | None) -> bool:
 
 def _incompatible_term(lead: Lead) -> bool:
     """Reject postings that explicitly require a term outside January-April 2027."""
+    if not looking.default_term():
+        return False
     text = f"{lead.posting_title} {lead.posting_text}"
     return bool(
         re.search(
@@ -1482,7 +1508,9 @@ def scrape_jobs(settings: Settings, log: Callable[[str], None] = lambda _: None)
             log(f"{founder.company}: {error}")
     log(f"{len(candidates)} startup job-board role(s) across {len(founders)} startup(s)")
     regions = {Region(r) for r in settings.search_regions}
-    simplify_postings = simplify.matching(simplify.parse(simplify.fetch()), regions=regions)
+    simplify_postings = simplify.matching(
+        simplify.parse(simplify.fetch()), regions=regions, term=looking.load().term
+    )
     candidates.extend(simplify.to_lead(p) for p in simplify_postings)
     # Roles posted on company career sites and startups.gallery, which Simplify may not have yet.
     # A source that is down is logged and skipped, never fatal.

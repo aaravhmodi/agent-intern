@@ -18,6 +18,7 @@ from typing import Any
 
 from openai import OpenAI
 
+from internship_agent import search as looking
 from internship_agent.ai import StartupFinding, StartupFindings
 from internship_agent.leads.schemas import Region, Segment
 
@@ -132,13 +133,13 @@ def search_x_raises(
             input=[
                 {
                     "role": "system",
-                    "content": X_RAISE_INSTRUCTIONS.format(
+                    "content": looking.with_details(X_RAISE_INSTRUCTIONS.format(
                         start=start,
                         end=end,
                         region=X_REGIONS[region],
                         stages=stage_text,
                         exclude=", ".join(exclude) or "none",
-                    ),
+                    )),
                 },
                 {"role": "user", "content": f"Find up to {count} startups."},
             ],

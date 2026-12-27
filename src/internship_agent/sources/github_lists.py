@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 from internship_agent.leads.schemas import Lead, LeadKind
 from internship_agent.sources.regions import region_from_text
-from internship_agent.sources.simplify import is_software_role, posted_on
+from internship_agent.sources.simplify import is_wanted_role, posted_on
 
 LISTS = (
     ("negarprh/Canadian-Tech-Internships-2027", "README.md"),
@@ -80,7 +80,7 @@ def postings(log: Callable[[str], None] = lambda _: None) -> list[Lead]:
         except Exception as error:
             log(f"{repo}/{file}: {error}")
             continue
-        found = [lead for lead in parse(markdown, url) if is_software_role(lead.posting_title)]
+        found = [lead for lead in parse(markdown, url) if is_wanted_role(lead.posting_title)]
         log(f"{len(found)} role(s) from {repo}/{file}")
         leads += found
     return leads

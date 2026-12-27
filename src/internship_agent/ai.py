@@ -8,7 +8,7 @@ from typing import Any, Literal
 from openai import OpenAI
 from pydantic import BaseModel, ConfigDict
 
-from internship_agent.profile import PROFILE, fill
+from internship_agent import search as looking
 from internship_agent.leads.schemas import (
     FitResult,
     Lead,
@@ -20,6 +20,7 @@ from internship_agent.leads.schemas import (
     Region,
     Segment,
 )
+from internship_agent.profile import PROFILE, fill
 
 FIT_INSTRUCTIONS = fill("""\
 You assess whether a company is a good fit for a Winter 2027 (January-April)
@@ -314,7 +315,7 @@ def assess_fit(
         max_output_tokens=1500,
         **({"reasoning": {"effort": "none"}} if model == "gpt-6-luna" else {}),
         input=[
-            {"role": "system", "content": instructions},
+            {"role": "system", "content": looking.with_details(instructions)},
             {"role": "user", "content": f"RESUME:\n{resume}\n\nLEAD:\n{_lead_context(lead)}"},
         ],
         text_format=FitResult,
@@ -333,7 +334,7 @@ def draft_outreach(client: OpenAI, model: str, resume: str, lead: Lead) -> Outre
         max_output_tokens=3000,
         **({"reasoning": {"effort": "none"}} if model == "gpt-6-luna" else {}),
         input=[
-            {"role": "system", "content": DRAFT_INSTRUCTIONS},
+            {"role": "system", "content": looking.with_details(DRAFT_INSTRUCTIONS)},
             {
                 "role": "user",
                 "content": f"RESUME:\n{resume}\n\nLEAD:\n{_lead_context(lead)}\n\nFIT:\n{fit}",
@@ -382,14 +383,14 @@ def search_startups(
             input=[
                 {
                     "role": "system",
-                    "content": STARTUP_SEARCH_INSTRUCTIONS.format(
+                    "content": looking.with_details(STARTUP_SEARCH_INSTRUCTIONS.format(
                         start=start,
                         end=end,
                         region_text=region_text,
                         stages=stage_text,
                         channel_text=CHANNELS[channel],
                         exclude=", ".join(exclude) or "none",
-                    ),
+                    )),
                 },
                 {"role": "user", "content": f"Find up to {count} startups."},
             ],
@@ -426,12 +427,12 @@ def search_people(
         input=[
             {
                 "role": "system",
-                "content": PEOPLE_INSTRUCTIONS.format(
+                "content": looking.with_details(PEOPLE_INSTRUCTIONS.format(
                     company=company,
                     count=count,
                     who=(who or PEOPLE_BY_SEGMENT[segment]) + role,
                     skip=lead.contact_name or "anyone twice",
-                ),
+                )),
             },
             {"role": "user", "content": f"Find up to {count} people at {lead.company}."},
         ],
@@ -507,7 +508,7 @@ def prepare_answers(
         max_output_tokens=3000,
         **({"reasoning": {"effort": "none"}} if model == "gpt-6-luna" else {}),
         input=[
-            {"role": "system", "content": ANSWER_INSTRUCTIONS},
+            {"role": "system", "content": looking.with_details(ANSWER_INSTRUCTIONS)},
             {
                 "role": "user",
                 "content": f"RESUME:\n{resume}\n\nCANDIDATE CONTEXT:\n{candidate_context}"

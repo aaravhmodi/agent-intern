@@ -19,10 +19,19 @@ _DEFAULTS = {
 }
 
 PATH = Path(os.environ.get("PROFILE_PATH", "profile.toml"))
-CONFIGURED = PATH.is_file()
-PROFILE: dict[str, str] = _DEFAULTS | (
-    tomllib.loads(PATH.read_text(encoding="utf-8")) if CONFIGURED else {}
-)
+_FILE = tomllib.loads(PATH.read_text(encoding="utf-8")) if PATH.is_file() else {}
+
+
+def is_filled_in(values: dict[str, str]) -> bool:
+    """False for a missing file or one still holding the example's placeholders."""
+    text = " ".join(map(str, values.values()))
+    return bool(values) and not any(
+        mark in text for mark in ("University of Example", "<where>", "<company>", "<fact>")
+    )
+
+
+CONFIGURED = is_filled_in(_FILE)
+PROFILE: dict[str, str] = _DEFAULTS | _FILE
 
 
 def fill(text: str) -> str:

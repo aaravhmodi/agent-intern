@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from internship_agent import search as looking
 from internship_agent.leads.answers import AnswerBank
 from internship_agent.leads.refill import is_workday
 from internship_agent.leads.schemas import FormQuestion, Lead
@@ -188,7 +189,7 @@ def _online_checks(page: Any, lead: Lead, body_text: str, *, check_term: bool = 
     minimum = min(len(title_words), max(2, len(title_words) // 2))
     if title_words and len(title_words & visible_words) < minimum:
         return "Live page does not match the saved job title"
-    if check_term and _WRONG_TERM_TEXT.search(body_text[:350]):
+    if check_term and looking.default_term() and _WRONG_TERM_TEXT.search(body_text[:350]):
         return "Live job title advertises a term outside January-April 2027"
     unsafe_fields = page.locator(
         "input[type=password], input[autocomplete='cc-number'], "

@@ -11,7 +11,9 @@ from urllib.parse import quote, urlsplit
 
 from pydantic import BaseModel
 
+from internship_agent import search
 from internship_agent.sources.http import get_json
+from internship_agent.sources.simplify import is_wanted_role
 
 _INTERN = re.compile(r"\b(intern|interns|internship|co-?op|student)\b", re.I)
 _ENGINEERING = re.compile(
@@ -191,6 +193,8 @@ BOARDS = (_ashby, _greenhouse, _lever, _workable, _recruitee, _smartrecruiters)
 
 
 def is_intern_engineering(title: str) -> bool:
+    if search.load().fields != search.DEFAULT.fields:
+        return bool(_INTERN.search(title)) and is_wanted_role(title)
     return bool(_INTERN.search(title) and _ENGINEERING.search(title))
 
 

@@ -109,7 +109,20 @@ uv run internship-agent leads scrape-jobs
 
 **3. Send by hand.** **Send email** asks you to confirm with a second click. This needs Gmail connected.
 
-**4. Let it send for you (optional).** See the next section.
+**4. Send a batch when you want.** **✉ Send startup emails**, at the top of the dashboard, filters startups by stage, region, fit score and whether the address is published, lets you untick anyone, then shows each email before you confirm (up to 20 at a time). No timers needed. Do not use it while a scheduled batch is due.
+
+**5. Let it send for you (optional).** See the next section.
+
+### Choose what you're looking for
+
+Press **What I'm looking for** on the dashboard:
+
+- **Fields:** software, hardware, electrical, or any mix. This decides which jobs are kept and how searches and emails are worded.
+- **Term, months and role:** for example `Summer 2027`, `May-August`, `data science`.
+- **Anything else:** industries, tech, company size or places, in your own words.
+
+Hardware and electrical postings come from the Hardware section of the Simplify list, company job boards and startup searches. The other GitHub lists are mostly software, so expect fewer results. Also put your real skills in `profile.toml` and your resume; fit scores are based on them.
+
 
 ## Connect Gmail and send automatically
 

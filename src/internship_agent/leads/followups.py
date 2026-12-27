@@ -8,9 +8,10 @@ being reviewed first.
 
 from datetime import datetime, timedelta
 
-from internship_agent.profile import fill
+from internship_agent import search as looking
 from internship_agent.leads.emails import name_words
 from internship_agent.leads.schemas import Lead, LeadStatus
+from internship_agent.profile import fill
 
 # What each follow-up says, in order: the same plain reminder each time, no apologising.
 # {first} is their first name and {company} the company.
@@ -88,7 +89,7 @@ def first_name(lead: Lead) -> str:
 
 def followup_body(lead: Lead) -> str:
     """The text of this lead's next follow-up."""
-    template = TEAM_TEMPLATE if lead.team else TEMPLATES[len(lead.followups)]
+    template = looking.tailor(TEAM_TEMPLATE if lead.team else TEMPLATES[len(lead.followups)])
     return template.format(first=first_name(lead), company=lead.company, team=lead.team)
 
 

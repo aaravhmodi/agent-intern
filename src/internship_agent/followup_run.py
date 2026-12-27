@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel
 
 from internship_agent import db, mailer, pipeline
+from internship_agent import search as looking
 from internship_agent.config import Settings
 from internship_agent.leads.followups import (
     TEMPLATES,
@@ -196,7 +197,7 @@ def run_followups(
             or (
                 lead.draft.email_subject
                 if lead.draft
-                else f"Winter 2027 internship at {lead.company}"
+                else looking.tailor("Winter 2027 internship at ") + lead.company
             )
         )
         number = len(lead.followups) + 1

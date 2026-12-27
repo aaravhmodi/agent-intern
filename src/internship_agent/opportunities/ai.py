@@ -6,13 +6,13 @@ from typing import Literal
 from openai import OpenAI
 from pydantic import BaseModel, ConfigDict
 
-from internship_agent.profile import fill
 from internship_agent.opportunities.schemas import (
     BrowserStep,
     Opportunity,
     OpportunityAssessment,
     SubmissionStrategy,
 )
+from internship_agent.profile import fill
 
 APPLY_INSTRUCTIONS = fill("""\
 You are registering <<name>> for the event below, at their request: applying to a hackathon or

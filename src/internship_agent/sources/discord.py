@@ -15,7 +15,7 @@ from typing import Any
 
 from internship_agent.leads.schemas import Lead, LeadKind
 from internship_agent.sources.regions import region_from_text
-from internship_agent.sources.simplify import is_software_role
+from internship_agent.sources.simplify import is_wanted_role
 
 # Sidebar channels worth reading; the rest of the server is chat.
 CHANNELS = re.compile(r"intern-swe|interns-and-new-grad", re.I)
@@ -112,7 +112,7 @@ def postings(
     """SWE intern/co-op leads posted in the last `days` days; nothing without a browser."""
     if not cdp_url:
         return []
-    found = {c["url"]: c for c in cards(cdp_url, days) if is_software_role(c["title"])}
+    found = {c["url"]: c for c in cards(cdp_url, days) if is_wanted_role(c["title"])}
     leads = [
         Lead(
             kind=LeadKind.POSTING,
