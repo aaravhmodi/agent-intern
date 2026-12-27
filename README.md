@@ -24,6 +24,12 @@ Pick your engineering field and term. It finds funded startups and open roles, s
 
 </div>
 
+## Architecture diagram
+
+[![Architecture diagram of aaravhmodi/agent-intern](https://gitdiagram.com/aaravhmodi/agent-intern/diagram.png)](https://gitdiagram.com/aaravhmodi/agent-intern)
+
+Drawn from the code by [GitDiagram](https://gitdiagram.com/aaravhmodi/agent-intern). Click the picture to explore it.
+
 ## What it does
 
 Two agents and one dashboard, running on your own computer or home server.
