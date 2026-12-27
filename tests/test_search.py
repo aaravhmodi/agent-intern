@@ -4,6 +4,7 @@ import pytest
 
 from internship_agent import search
 from internship_agent.config import get_settings
+from internship_agent.sources import form_d
 from internship_agent.sources.startup_jobs import is_intern_engineering
 
 
@@ -67,3 +68,13 @@ def test_every_field_has_a_working_title_filter(tmp_path, monkeypatch) -> None:
         re.compile(pattern)
     with pytest.raises(ValueError):
         search.Search(fields=["astrology"])
+
+
+def test_sec_filings_follow_the_fields_you_pick(tmp_path, monkeypatch) -> None:
+    config = get_settings().model_copy(update={"data_dir": tmp_path})
+    monkeypatch.setattr(search, "get_settings", lambda: config)
+    assert set(form_d.FIELD_INDUSTRIES) == set(search.FIELDS)
+    assert form_d.industries() == form_d.TECH
+    search.save(search.Search(fields=["civil", "biomedical"]))
+    assert {"Construction", "Biotechnology"} <= form_d.industries()
+    assert "Computers" not in form_d.industries()

@@ -17,12 +17,48 @@ from dataclasses import dataclass, field
 from datetime import date
 from urllib.parse import urlsplit
 
+from internship_agent import search
 from internship_agent.leads.emails import guess_email
 from internship_agent.leads.schemas import EmailStatus, Lead, LeadKind, Region, Segment
 from internship_agent.sources.startups import _fold
 
 ARCHIVES = "https://www.sec.gov/Archives/"
 TECH = {"Computers", "Other Technology", "Telecommunications"}
+_MAKERS = TECH | {"Manufacturing"}
+_BUILDERS = {"Construction", "Commercial", "Residential", "Other Real Estate"}
+_POWER = {"Electric Utilities", "Other Energy"}
+_HEALTH = {"Biotechnology", "Pharmaceuticals", "Other Health Care"}
+# The SEC's own industry groups to read for each field you can pick.
+FIELD_INDUSTRIES = {
+    "software": TECH,
+    "data": TECH,
+    "computer": TECH,
+    "hardware": _MAKERS,
+    "electrical": _MAKERS | {"Electric Utilities"},
+    "mechatronics": _MAKERS,
+    "mechanical": _MAKERS,
+    "aerospace": _MAKERS | {"Airlines and Airports"},
+    "automotive": _MAKERS,
+    "systems": _MAKERS,
+    "civil": _BUILDERS,
+    "architectural": _BUILDERS,
+    "environmental": _POWER | {"Environmental Services", "Energy Conservation"},
+    "chemical": {"Manufacturing", "Biotechnology", "Pharmaceuticals", "Other Energy"},
+    "materials": _MAKERS,
+    "nanotechnology": _MAKERS,
+    "biomedical": _HEALTH,
+    "industrial": _MAKERS,
+    "manufacturing": {"Manufacturing"},
+    "mining": {"Coal Mining", "Other Energy"},
+    "petroleum": {"Oil and Gas", "Other Energy"},
+    "nuclear": _POWER,
+    "agricultural": {"Agriculture"},
+}
+
+
+def industries() -> set[str]:
+    """The SEC industry groups for the fields picked in the dashboard."""
+    return set().union(*(FIELD_INDUSTRIES[name] for name in search.load().fields))
 # Roughly pre-seed to Series B: smaller is friends and family, larger is a late-stage company.
 MIN_USD, MAX_USD = 250_000, 50_000_000
 EARLY_BELOW_USD = 5_000_000
@@ -66,14 +102,15 @@ def _person(name: str) -> str:
 
 
 def parse_filing(xml: str, url: str, filed_on: date) -> Filing | None:
-    """A young tech company's raise of a startup-sized amount, or None for anything else."""
+    """A young company's startup-sized raise in your fields' industries, or None."""
     root = ET.fromstring(xml)
 
     def text(path: str) -> str:
         return (root.findtext(path) or "").strip()
 
     offering = "offeringData/"
-    if text(offering + "industryGroup/industryGroupType") not in TECH:
+    group = text(offering + "industryGroup/industryGroupType").replace("&", "and")
+    if group not in industries():
         return None
     if text(offering + "typeOfFiling/newOrAmendment/isAmendment") == "true":
         return None
