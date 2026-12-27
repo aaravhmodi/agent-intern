@@ -138,19 +138,16 @@ def is_software_role(role: str) -> bool:
     )
 
 
-# What a title has to say to count for the other fields.
-_FIELD_ROLES = {
-    "hardware": r"hardware|\basic\b|\bfpga\b|\brtl\b|verilog|\bchip\b|silicon|\bpcb\b|embedded|"
-    r"firmware|\bvlsi\b|design verification|digital design|analog",
-    "electrical": r"electrical|electronic|power (?:electronics|systems|engineer)|circuit|analog|"
-    r"\brf\b|signal integrity|controls? engineer|mechatronic|avionics|\bpcb\b|embedded",
-}
+# Titles with these words are not engineering jobs, whatever else they say.
 _NOT_ENGINEERING = re.compile(r"marketing|sales|accounting|audit|recruit", re.I)
-_SECTIONS = {
-    "software": SWE_SECTIONS,
-    "hardware": ("Hardware Engineering",),
-    "electrical": ("Hardware Engineering",),
-}
+HARDWARE_SECTION = "Hardware Engineering"
+# Picking one of these also takes everything the list files under Hardware.
+_HARDWARE_FIELDS = {"hardware", "electrical", "computer"}
+
+
+def _sections(field: str) -> tuple[str, ...]:
+    """Where in the Simplify list to look; the title filter does the rest."""
+    return SWE_SECTIONS if field in ("software", "data") else (*SWE_SECTIONS, HARDWARE_SECTION)
 
 
 def is_wanted_role(role: str) -> bool:
@@ -160,7 +157,7 @@ def is_wanted_role(role: str) -> bool:
             if is_software_role(role):
                 return True
         elif (
-            re.search(_FIELD_ROLES[field], role, re.I)
+            re.search(search.FIELDS[field][1], role, re.I)
             and not _NOT_ENGINEERING.search(role)
             and not _OTHER_SCHOOL.search(role)
         ):
@@ -172,7 +169,7 @@ def _listed_as_wanted(posting: "Posting") -> bool:
     """The list's own Hardware section counts, whatever the title says."""
     return bool(
         "Hardware" in posting.section
-        and {"hardware", "electrical"} & set(search.load().fields)
+        and _HARDWARE_FIELDS & set(search.load().fields)
         and not _NOT_ENGINEERING.search(posting.role)
         and not _OTHER_SCHOOL.search(posting.role)
     )
@@ -199,7 +196,7 @@ def matching(
 
     A posting matches if its location names one of `locations` or falls in one of `regions`.
     """
-    sections = {name for field in search.load().fields for name in _SECTIONS[field]}
+    sections = {name for field in search.load().fields for name in _sections(field)}
     found = [
         p
         for p in postings

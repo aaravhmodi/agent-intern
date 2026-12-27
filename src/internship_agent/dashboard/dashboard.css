@@ -603,5 +603,6 @@ dialog#search::backdrop { background: rgb(0 0 0 / 60%); }
 #search label { display: block; margin-top: 12px; }
 #search input, #search textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; font: inherit; color: inherit; background: #0d131c; border: 1px solid var(--line); border-radius: 8px; }
 #search fieldset { margin-top: 12px; border: 1px solid var(--line-soft); border-radius: 8px; padding: 4px 10px 10px; }
-#search fieldset label { display: inline-block; margin-right: 14px; }
+#search fieldset { max-height: 11rem; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 10px; }
+#search fieldset label { margin-top: 6px; }
 #search fieldset input { display: inline; width: auto; margin: 0 4px 0 0; }

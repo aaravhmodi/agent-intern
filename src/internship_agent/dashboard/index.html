@@ -79,9 +79,6 @@
   <form id="search-form">
     <h2 id="search-title">What I'm looking for</h2>
     <fieldset id="search-fields"><legend>Fields</legend>
-      <label><input type="checkbox" name="fields" value="software"> Software</label>
-      <label><input type="checkbox" name="fields" value="hardware"> Hardware</label>
-      <label><input type="checkbox" name="fields" value="electrical"> Electrical</label>
     </fieldset>
     <label>Term <input name="term" required minlength="3" maxlength="40" placeholder="Summer 2027"></label>
     <label>Months <input name="months" maxlength="40" placeholder="May-August"></label>
@@ -1431,8 +1428,21 @@ $("search-open").addEventListener("click", () => {
   document.querySelectorAll('#search-fields input').forEach(box => box.checked = state.search.fields.includes(box.value));
   $("search").showModal();
 });
+// The checkboxes come from the server's list of fields.
+const fieldNames = {};
+api("/api/fields").then(list => list.forEach(({ value, label }) => {
+  fieldNames[value] = label.toLowerCase();
+  const row = document.createElement("label"), box = document.createElement("input");
+  Object.assign(box, { type: "checkbox", name: "fields", value, checked: state.search.fields.includes(value) });
+  row.append(box, ` ${label}`);
+  $("search-fields").append(row);
+}));
 // Ticking fields fills in the role, unless you have written your own.
-const roleFor = fields => `${fields.join(" and ")} engineering`;
+const roleFor = fields => {
+  const named = `${fields.map(f => fieldNames[f]).join(" and ")} engineering`;
+  if (fields.length === 1 && fields[0] === "data") return "data science";
+  return fields.length > 2 || named.length > 60 ? "engineering" : named;
+};
 let autoRole = "";
 $("search-open").addEventListener("click", () => autoRole = roleFor(state.search.fields));
 $("search-fields").addEventListener("change", () => {

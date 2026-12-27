@@ -347,6 +347,12 @@ def followups(request: FollowupsRequest) -> dict[str, Any]:
     return {"enabled": settings.followups_enabled, **report.model_dump(mode="json")}
 
 
+@app.get("/api/fields")
+def get_fields() -> list[dict[str, str]]:
+    """Every engineering field you can pick."""
+    return [{"value": key, "label": label} for key, (label, _) in looking.FIELDS.items()]
+
+
 @app.get("/api/search")
 def get_search() -> looking.Search:
     return looking.load()

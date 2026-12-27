@@ -117,11 +117,11 @@ uv run internship-agent leads scrape-jobs
 
 Press **What I'm looking for** on the dashboard:
 
-- **Fields:** software, hardware, electrical, or any mix. This decides which jobs are kept and how searches and emails are worded.
+- **Fields:** software, data and AI, computer, hardware, electrical, mechatronics, mechanical, aerospace, automotive, systems design, civil, architectural, environmental, chemical, materials, nanotechnology, biomedical, industrial, manufacturing, mining, petroleum, nuclear, agricultural, or any mix. This decides which jobs are kept and how searches and emails are worded.
 - **Term, months and role:** for example `Summer 2027`, `May-August`, `data science`.
 - **Anything else:** industries, tech, company size or places, in your own words.
 
-Hardware and electrical postings come from the Hardware section of the Simplify list, company job boards and startup searches. The other GitHub lists are mostly software, so expect fewer results. Also put your real skills in `profile.toml` and your resume; fit scores are based on them.
+The public internship lists cover software, data and hardware. Other fields mostly rely on company job boards and startup searches, so expect far fewer results there. Also put your real skills in `profile.toml` and your resume; fit scores are based on them.
 
 
 ## Connect Gmail and send automatically
