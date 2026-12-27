@@ -16,7 +16,7 @@ def status() -> dict:
     return dict(_status, errors=list(_status["errors"]))
 
 
-def start(settings: Settings, days: int = 3) -> dict:
+def start(settings: Settings, days: int = 7) -> dict:  # spans weekends and holidays
     if not _lock.acquire(blocking=False):
         raise ValueError("A lead search is already running")
     if is_busy(settings):
