@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
-from internship_agent import agenda, batches, chat, db, outreach_now, pipeline
+from internship_agent import agenda, batches, chat, db, lead_run, outreach_now, pipeline
 from internship_agent import search as looking
 from internship_agent.ai import draft_outreach
 from internship_agent.applications.browser import screenshot_path
@@ -345,6 +345,20 @@ def followups(request: FollowupsRequest) -> dict[str, Any]:
     except (MailboxError, MailError) as exc:
         raise HTTPException(503, str(exc)) from exc
     return {"enabled": settings.followups_enabled, **report.model_dump(mode="json")}
+
+
+@app.post("/api/leads/find")
+def find_leads() -> dict:
+    """Look for newly funded startups in your fields. Sends no email."""
+    try:
+        return lead_run.start(get_settings())
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@app.get("/api/leads/find")
+def find_leads_status() -> dict:
+    return lead_run.status()
 
 
 @app.get("/api/fields")

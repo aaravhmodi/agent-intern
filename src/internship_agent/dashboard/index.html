@@ -16,6 +16,7 @@
   <a class="bar-brand" href="#/home"><span class="brand-mark">I.</span><span class="bar-title">Internship Search</span></a>
   <div class="crumbs" id="crumbs" role="navigation" aria-label="You are here"></div>
   <span class="spacer"></span>
+  <button class="btn" id="leads-find" type="button">Find new leads</button>
   <button class="btn" id="search-open" type="button">What I'm looking for</button>
   <button class="btn primary" id="outreach-open" type="button">✉ Send startup emails</button>
   <button class="bar-btn wide" id="detail-toggle" aria-label="Collapse the details panel" aria-expanded="true" aria-controls="aside">Details</button>
@@ -1461,6 +1462,21 @@ $("search-form").addEventListener("submit", async e => {
   } catch (err) { toast(err.message); }
 });
 api("/api/search").then(search => { showSearch(search); return load(); }).catch(err => toast(err.message));
+
+// Funding news and SEC filings, searched in the background.
+function watchLeads(run) {
+  const button = $("leads-find");
+  button.disabled = run.running;
+  button.textContent = run.running ? `Searching… ${run.added} found` : "Find new leads";
+  button.title = run.step;
+  if (run.running) return setTimeout(() => api("/api/leads/find").then(watchLeads).catch(() => watchLeads(run)), 3000);
+  if (run.step === "Done") {
+    toast(`${run.added} new lead(s).` + (run.errors.length ? ` Problem: ${run.errors.join("; ")}` : ""));
+    load();
+  }
+}
+$("leads-find").addEventListener("click", () => api("/api/leads/find", {}).then(watchLeads).catch(err => toast(err.message)));
+api("/api/leads/find").then(run => { if (run.running) watchLeads(run); }).catch(() => {});
 </script>
 </body>
 </html>

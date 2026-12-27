@@ -113,6 +113,10 @@ uv run internship-agent leads scrape-jobs
 
 **5. Let it send for you (optional).** See the next section.
 
+### Find new startups
+
+Press **Find new leads** to read recent funding news and SEC Form D filings (new US raises, in the industries matching your fields). It sends no email. Each new lead is scored with your OpenAI key, and the SEC is given your Gmail address as the contact it requires.
+
 ### Choose what you're looking for
 
 Press **What I'm looking for** on the dashboard:
