@@ -6,7 +6,7 @@
 
 **Finds internships worth your time and writes to the people behind them.**
 
-It scores each lead against your resume, drafts and sends outreach, follows up, applies,<br>and tracks every reply. It also finds hackathons and events worth going to.
+Pick your engineering field and term. It finds funded startups and open roles, scores them against<br>your resume, drafts and sends outreach, follows up, applies and tracks every reply. It also finds hackathons and events worth going to.
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -78,7 +78,7 @@ It also reads your inboxes (read-only) into a job pipeline, and finds hackathons
 - **Once you connect Gmail and schedule it, it sends email and submits applications in your name by itself.** Read the drafts first. You are responsible for what it sends, including anti-spam law where you live (for example CASL in Canada).
 - Some optional features automate sites such as LinkedIn, X or Discord, which may break their terms and get an account restricted.
 - Keep the dashboard on localhost or a private network. It is not built to face the public internet.
-- It was built for a Winter 2027 (January to April) search. That term is written into the prompts and filters: search the source for `Winter 2027` to change it.
+- It starts set to software, Winter 2027 (January to April). Change that in the dashboard under [What I'm looking for](#1-say-what-youre-looking-for).
 
 ## Set it up
 
@@ -98,35 +98,40 @@ Optional: `data/candidate_context.md` (`candidate_context.md` without Docker) ho
 
 ## Use it
 
-**1. Find leads.** In the dashboard, search for startups or big-company postings. Or from a terminal:
+### 1. Say what you're looking for
 
-```sh
-uv run internship-agent leads find-startups --stage early --stage mid --count 8
-uv run internship-agent leads scrape-jobs
-```
+Press **What I'm looking for** at the top of the dashboard:
 
-**2. Review.** Open a lead to see its fit, people, draft and application answers. Edit anything. Add a note to teach it what to skip.
+- **Fields**, in any mix: software, data science and AI, computer and embedded, hardware, electrical, mechatronics and robotics, mechanical, aerospace, automotive, systems design, civil, architectural, environmental, chemical, materials, nanotechnology, biomedical, industrial, manufacturing, mining and geological, petroleum, nuclear, agricultural.
+- **Term, months and role**, for example `Summer 2027`, `May-August`, `data science`.
+- **Anything else** in your own words: industries, tech, company size, places, what to avoid.
 
-**3. Send by hand.** **Send email** asks you to confirm with a second click. This needs Gmail connected.
+Also put your real skills and pitch in `profile.toml` and your resume. Scores and emails are based on them.
 
-**4. Send a batch when you want.** **✉ Send startup emails**, at the top of the dashboard, filters startups by stage, region, fit score and whether the address is published, lets you untick anyone, then shows each email before you confirm (up to 20 at a time). No timers needed. Do not use it while a scheduled batch is due.
+> **Not every field is equally covered.** The public internship lists are about software, data and hardware. Other fields rely on company job boards, startup searches and SEC filings, so expect far fewer open roles. If you change the term or months, the filter that drops postings for the wrong term is switched off.
 
-**5. Let it send for you (optional).** See the next section.
+### 2. Find leads
 
-### Find new startups
+| Button or command | What it searches |
+| --- | --- |
+| **Find new leads** | The last 14 days of funding news and 7 days of SEC Form D filings (new US raises, in the industries matching your fields). Needs `GMAIL_ADDRESS` in `.env`, which the SEC is given as the contact it requires. Can take several minutes. |
+| Startup and big-company search, in the dashboard | Web search for startups that recently raised, and open postings. |
+| `uv run internship-agent leads find-startups --stage early --stage mid --count 8` | The startup search, from a terminal. |
+| `uv run internship-agent leads scrape-jobs` | Internship lists and job boards. |
 
-Press **Find new leads** to read recent funding news and SEC Form D filings (new US raises, in the industries matching your fields). It sends no email. Each new lead is scored with your OpenAI key, and the SEC is given your Gmail address as the contact it requires.
+Each new lead is scored with your OpenAI key. Finding leads never sends email.
 
-### Choose what you're looking for
+### 3. Review
 
-Press **What I'm looking for** on the dashboard:
+Open a lead to see its fit, people, draft and application answers. Edit anything. Add a note to teach it what to skip.
 
-- **Fields:** software, data and AI, computer, hardware, electrical, mechatronics, mechanical, aerospace, automotive, systems design, civil, architectural, environmental, chemical, materials, nanotechnology, biomedical, industrial, manufacturing, mining, petroleum, nuclear, agricultural, or any mix. This decides which jobs are kept and how searches and emails are worded.
-- **Term, months and role:** for example `Summer 2027`, `May-August`, `data science`.
-- **Anything else:** industries, tech, company size or places, in your own words.
+### 4. Send
 
-The public internship lists cover software, data and hardware. Other fields mostly rely on company job boards and startup searches, so expect far fewer results there. Also put your real skills in `profile.toml` and your resume; fit scores are based on them.
+- **One at a time:** **Send email** asks you to confirm with a second click.
+- **A batch:** **✉ Send startup emails** filters startups by stage, region, fit score and whether the address is published, lets you untick anyone, then shows each email before you confirm (up to 20 at a time). No timers needed. Do not use it while a scheduled batch is due.
+- **On a schedule:** see the next section.
 
+Both need Gmail connected. Some addresses are **guessed** (such as `first@company.com`) and may bounce; tick **Published addresses only** to skip them.
 
 ## Connect Gmail and send automatically
 
